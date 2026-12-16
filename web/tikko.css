@@ -125,7 +125,7 @@ select{font:inherit;color:inherit;width:100%;background:var(--feld);border:1.5px
 @media (max-width:900px){.g,.gleich{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:700px){
 .huelle{display:block}main{padding:calc(16px + env(safe-area-inset-top)) 14px calc(106px + env(safe-area-inset-bottom))}
-.side{position:fixed;z-index:30;top:auto;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));height:66px;flex-direction:row;justify-content:space-around;border-radius:22px;padding:0 6px;background:#1B1D22;box-shadow:0 8px 34px #0009;border:1px solid #383C46}.marke,.side .ichk{display:none}.side button{width:46px;height:46px}.side .on{background:none;color:#FF4A55}.side .plus{display:flex;order:2;width:56px;height:52px;background:var(--rot);color:#fff;border-radius:17px}.side button[data-s=wdh],.side button[data-s=preise],.side button[data-s=mehr]{order:3}
+.side{position:fixed;z-index:30;top:auto;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));height:66px;flex-direction:row;justify-content:space-around;border-radius:22px;padding:0 6px;background:#1B1D22;box-shadow:0 8px 34px #0009;border:1px solid #383C46}.marke,.side .ichk{display:none}.side button{width:46px;height:46px}.side .on{background:none;color:#FF4A55}.side .plus{display:flex;order:2;width:56px;height:52px;background:var(--rot);color:#fff;border-radius:17px}
 .top{flex-wrap:wrap;margin-bottom:15px;gap:12px}.top h1{font-size:27px}.top .neu{display:none}.tr{width:100%}.tr:not(:has(:not(.neu,.neu *))){display:none}.tr .such{width:100%}.tr .rand2{width:100%}
 .held{min-height:0}.hperf,.hstub{display:none}.h3d{display:block;position:absolute;right:12px;top:12px;margin:0}.h3d .em{width:92px;height:92px}.held h2{font-size:27px;margin-right:84px}.held .hc{padding:18px}.hb .btn{flex:1}
 .cols{display:flex;scroll-snap-type:x mandatory;margin:0 -14px;padding:0 14px 8px;scroll-padding:14px;scrollbar-width:none}.col{flex:0 0 84%;scroll-snap-align:start;min-height:56vh}.fr{grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}.tf .nimm{padding:9px 6px}.tf .kn{padding:5px 7px}.zieh{cursor:default}
@@ -134,3 +134,32 @@ select{font:inherit;color:inherit;width:100%;background:var(--feld);border:1.5px
 .ep{grid-template-columns:58px 1fr 42px}.ep .seg{grid-column:1/4;grid-row:2}.ep input[inputmode]{grid-column:1/4;grid-row:3}.ep>:last-child{grid-row:1;grid-column:3}.trs{grid-template-columns:repeat(2,1fr)}
 }
 @media (max-height:820px){.lbox>img{width:110px}.lbox .wm{margin-bottom:8px}}
+
+/* Version 3: Einkauf, Tauschen und Helfen, Familienrat, Jahreszeiten */
+#app{position:relative;z-index:1}#saison{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.tabs{max-width:360px;margin:-4px 0 16px}.tabs button{display:flex;align-items:center;justify-content:center;gap:7px}.tabs .on{background:var(--rot);color:#fff}
+select{width:100%;background:var(--feld);border:1.5px solid var(--bd);border-radius:11px;padding:11px 13px;min-height:46px;font-size:16px;color:inherit;font-family:inherit}
+.oft select{flex:1}.oft input[type=time]{flex:1}
+.li.on{border-color:#F5222F!important;background:#D5121C22}
+.helfer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14.5px;background:var(--pn2);border-radius:12px;padding:9px 12px;margin:0 0 12px}.helfer span{flex:1;min-width:0}.mini{min-height:34px;padding:6px 11px;font-size:13.5px}
+.zeilef+.stp,.zeilef+.leer{margin-top:14px}.pn .zeilef{margin:0 0 4px}.unterm{margin:6px 0 0;color:var(--mu);font-size:14px}.stp>.av{margin-right:6px}.stp .nur+.nur{margin-left:0}
+.ratk{display:flex;align-items:center;gap:16px;background:linear-gradient(135deg,#3B4150,#1D2028);color:#fff;border-radius:20px}.ratk b{display:block;font:750 23px/1.15 Saira;font-stretch:90%}.ratk small{display:block;margin-top:5px;font-size:15px;color:#D5D9E2}.ratk.heute{background:var(--rot)}.ratk.heute small{color:#fff}
+.ratb{display:flex;align-items:center;gap:14px;background:var(--rot);color:#fff;border-radius:18px}.ratb>div{flex:1;min-width:0}.ratb b{display:block;font-size:17px}.ratb small{font-size:14.5px;opacity:.92}.ratb .btn{background:#fff;color:#16171B;flex:none}
+.zahlen{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px}.zahlen div{background:var(--pn2);border-radius:14px;padding:12px;text-align:center}.zahlen b{display:block;font:800 32px/1 Saira}.zahlen small{display:block;margin-top:5px;color:var(--mu);font-size:13.5px}.zahlen .heiss b{color:var(--hot)}
+.kz{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:8px;background:var(--rot);color:#fff;font:800 14px Figtree;padding:0 6px;margin-left:4px}
+textarea.code{font:500 13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow:auto;resize:none}
+.wandw header{gap:12px}
+@media (max-width:700px){.side button[data-s=rat],.side button[data-s=preise],.side button[data-s=mehr]{order:3}.side button{width:42px;height:46px}.ratk b{font-size:19px}}
+
+/* Jahreszeiten: Teilchen hinter den Karten */
+#saison i{position:absolute;top:-6vh;left:0;width:var(--g);height:var(--g);opacity:.0;animation:fall var(--d) linear var(--v) infinite}
+.sa-schnee i{background:#fff;border-radius:50%;filter:blur(.4px);--o:.55}.hell .sa-schnee i{background:#A9C4EE}
+.sa-blueten i{background:#FF9EC7;border-radius:80% 0 80% 0;--o:.55;width:calc(var(--g)*1.3);height:var(--g)}
+.sa-blaetter i{border-radius:0 85% 0 85%;--o:.5;width:calc(var(--g)*1.5);height:calc(var(--g)*1.5);background:#E8892B}.sa-blaetter i:nth-child(3n+1){background:#C8361F}.sa-blaetter i:nth-child(3n+2){background:#E9B72E}
+.sa-funken i{background:#F5C84A;border-radius:50%;filter:blur(1.5px);--o:.35;animation-name:steig;top:auto;bottom:-6vh}
+@keyframes fall{0%{opacity:0;transform:translate(0,0) rotate(0)}8%{opacity:var(--o)}92%{opacity:var(--o)}100%{opacity:0;transform:translate(var(--x),108vh) rotate(300deg)}}
+@keyframes steig{0%{opacity:0;transform:translate(0,0)}10%{opacity:var(--o)}90%{opacity:var(--o)}100%{opacity:0;transform:translate(var(--x),-108vh)}}
+@media (prefers-reduced-motion:reduce){#saison{display:none}}
+.hundk.froh{background:linear-gradient(140deg,#1F6B45,#0E2A1D)}
+.pokal{display:flex;align-items:center;gap:14px;background:var(--pn2);border-radius:18px;padding:12px 16px;margin:0 0 16px}.pokal img{width:64px;height:64px;object-fit:contain}.pokal small{display:block;color:var(--mu);font-size:13.5px}.pokal b{display:block;font:750 21px/1.2 Saira}.pokal span{font-size:14.5px;color:var(--mu)}
+@media(max-width:1100px){.wsum{display:none!important}.wlogo{position:static;transform:none;margin-left:auto}.wandw header .btn{margin-left:0}}

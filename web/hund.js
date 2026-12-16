@@ -1,5 +1,14 @@
 // Die Tikko-Bulldogge mit vier Stimmungen: schlaf, wach, knurrt, froh
 let nr = 0;
+// Schmuck der Jahreszeit: wird von der Oberfläche gesetzt (muetze, schal, blume, brille, blatt)
+export const schmuck = { art: null };
+const ZUBEHOER = {
+  muetze: '<path d="M88 78C84 44 112 12 156 10C186 9 206 22 214 44C228 50 226 64 222 78C186 64 124 64 88 78Z" fill="#D5121C" stroke="#8E0E18" stroke-width="3" stroke-linejoin="round"/><path d="M78 70C122 54 182 54 228 70L230 92C186 76 122 76 76 92Z" fill="#fff" stroke="#CBD0D9" stroke-width="3" stroke-linejoin="round"/><circle cx="222" cy="46" r="17" fill="#fff" stroke="#CBD0D9" stroke-width="3"/>',
+  schal: '<path d="M66 222Q150 274 234 222L242 244Q150 298 58 244Z" fill="#2B6CFF" stroke="#1C3FA0" stroke-width="3" stroke-linejoin="round"/><path d="M96 240l8 -20M130 254l5 -22M166 254l-5 -22M200 240l-8 -20" stroke="#fff" stroke-width="9" stroke-linecap="round"/><path d="M196 252l24 -6 8 40 -26 4z" fill="#2B6CFF" stroke="#1C3FA0" stroke-width="3" stroke-linejoin="round"/><path d="M203 272l22 -4M205 281l22 -4" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
+  blume: '<g transform="translate(66 66)">' + [0, 72, 144, 216, 288].map(a => `<ellipse cx="0" cy="-15" rx="9.5" ry="13" fill="#FF7FB5" stroke="#D2457F" stroke-width="2" transform="rotate(${a})"/>`).join('') + '<circle r="8" fill="#FFD84A" stroke="#D4A51B" stroke-width="2"/></g>',
+  brille: '<path d="M144 128h12" stroke="#111216" stroke-width="7" stroke-linecap="round"/><path d="M82 124L66 112M218 124L234 112" stroke="#111216" stroke-width="7" stroke-linecap="round"/><rect x="80" y="106" width="66" height="44" rx="17" fill="#111216" stroke="#3A3D46" stroke-width="3"/><rect x="154" y="106" width="66" height="44" rx="17" fill="#111216" stroke="#3A3D46" stroke-width="3"/><path d="M92 118q8 -6 20 -4M166 118q8 -6 20 -4" stroke="#8FB4FF" stroke-width="5" stroke-linecap="round" fill="none"/>',
+  blatt: '<g transform="rotate(-24 150 36)"><path d="M150 54C118 46 110 18 126 4C146 8 160 24 150 54Z" fill="#F08A24" stroke="#B3560E" stroke-width="2.5" stroke-linejoin="round"/><path d="M150 54C150 40 142 24 128 10" stroke="#B3560E" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>',
+};
 export function hund(art, groesse, klasse = '') {
   const id = 'h' + (++nr), dreh = { schlaf: 8, wach: 0, knurrt: -6, froh: -12 }[art];
   const augen = {
@@ -26,5 +35,5 @@ export function hund(art, groesse, klasse = '') {
 <g stroke="#F4F5F7" stroke-width="9" stroke-linejoin="round">${form('#F4F5F7', '', '#F4F5F7')}</g>${form('#202228', '#6A1A22', `url(#${id})`)}
 <path d="M150 46C136 70 134 104 138 146H162C166 104 164 70 150 46Z" fill="#EEF0F3"/><ellipse cx="110" cy="128" rx="29" ry="25" fill="#1E2026"/><ellipse cx="190" cy="128" rx="29" ry="25" fill="#1E2026"/>${braue}${augen}${kinn}
 <path d="M150 158C120 148 88 164 84 192C82 216 112 226 132 216Q144 210 150 200Q156 210 168 216C188 226 218 216 216 192C212 164 180 148 150 158Z" fill="#E6E8EC"/><path d="M150 176V200Q144 211 131 216M150 200Q156 211 169 216" fill="none" stroke="#5C606A" stroke-width="4" stroke-linecap="round"/><g fill="#8A8F99"><circle cx="104" cy="190" r="2.6"/><circle cx="113" cy="199" r="2.6"/><circle cx="117" cy="186" r="2.6"/><circle cx="196" cy="190" r="2.6"/><circle cx="187" cy="199" r="2.6"/><circle cx="183" cy="186" r="2.6"/></g>${zahn}
-<path d="M125 156C127 144 139 141 150 141S173 144 175 156C176 168 160 178 150 178S124 168 125 156Z" fill="#0B0C0E"/><path d="M135 151q8-5 17-4" stroke="#7A7F8A" stroke-width="4" stroke-linecap="round" fill="none"/></svg>`;
+<path d="M125 156C127 144 139 141 150 141S173 144 175 156C176 168 160 178 150 178S124 168 125 156Z" fill="#0B0C0E"/><path d="M135 151q8-5 17-4" stroke="#7A7F8A" stroke-width="4" stroke-linecap="round" fill="none"/>${ZUBEHOER[schmuck.art] || ''}</svg>`;
 }

@@ -96,7 +96,7 @@ class Post:
         return {"action": f"TIKKO_{tun}_{nr}_{pid}_{self.siegel(tun, nr, pid)}", "title": titel}
 
     def gedrueckt(self, aktion):
-        m = re.fullmatch(r"TIKKO_(nehmen|passt|erlauben|ablehnen)_(\d{1,12})_(\d{1,9})_([0-9a-f]{20})", aktion if isinstance(aktion, str) else "")
+        m = re.fullmatch(r"TIKKO_(nehmen|passt|erlauben|ablehnen|zusagen|absagen)_(\d{1,12})_(\d{1,9})_([0-9a-f]{20})", aktion if isinstance(aktion, str) else "")
         if not m:
             return
         tun, nr, pid = m[1], int(m[2]), int(m[3])
@@ -107,6 +107,8 @@ class Post:
             p = self.a.eins("SELECT * FROM person WHERE id=? AND aktiv=1", pid)
             if p and tun in ("erlauben", "ablehnen"):
                 self.a.entscheiden(p, {"id": nr, "ok": tun == "erlauben"})
+            elif p and tun in ("zusagen", "absagen"):
+                self.a.antworten(p, {"id": nr, "ok": tun == "zusagen"})
             elif p:
                 self.a.handeln(p, {"id": nr, "tun": tun})
         try:

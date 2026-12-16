@@ -1,13 +1,14 @@
 {
   "produkt": "tikko",
   "format": 1,
-  "version": "2.0.0",
-  "groesse": 1757135,
-  "sha256": "c820d63ddc1a47e8855b54eb5c8148536291fd5d5fa60ce96a2cc8baa462702b",
+  "version": "3.0.0",
+  "groesse": 1775377,
+  "sha256": "48410fba19ec6ebb2e1f21dd6317daa5b9c91a3c11402b29065f19570fe5f0e3",
   "neu": [
-    "Nachrichten aufs Handy über Home Assistant, mit Knöpfen wie „Nehm ich“ und „Passt so“.",
-    "Ruhezeiten für jeden: Nachts bleibt das Handy still, am Morgen kommt alles gesammelt.",
-    "Urlaub: Wiederkehrende Tickets pausieren, und Fristen warten, bis ihr zurück seid.",
-    "Wandtablet: eine Familienansicht ohne Scrollen, nachts mit Uhr und schlafender Bulldogge."
+    "Einkaufsliste für alle, auch am Wandtablet in der Küche.",
+    "Tauschen und Helfen: Ein Ticket abgeben, gegen ein anderes tauschen oder jemanden zur Hilfe holen. Wer hilft, bekommt Knochen.",
+    "Familienrat: Wochenrückblick, Wünsche, Themen sammeln und am Sonntag gemeinsam abhaken.",
+    "Jahreszeiten: Die Bulldogge trägt Mütze, Sonnenbrille oder Blume, und draußen schneit oder blüht es mit.",
+    "Home Assistant kann selbst Tickets anlegen, zum Beispiel wenn die Waschmaschine fertig ist."
   ]
 }

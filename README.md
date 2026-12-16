@@ -26,6 +26,27 @@ Unter Einstellungen mit Home Assistant verbinden: Adresse eintragen, in Home Ass
 
 Tikko am Tablet öffnen, anmelden und unter Einstellungen „Dieses Gerät als Wandtablet nutzen“ wählen.
 
+## Einkauf, Tauschen, Familienrat, Jahreszeiten
+
+- **Einkaufsliste:** Alle tragen ein, was fehlt, und haken im Laden ab. Auch am Wandtablet über den Knopf „Einkauf“.
+- **Tauschen und Helfen:** Wer ein Ticket angenommen hat, kann andere um Hilfe bitten, es abgeben oder tauschen. Wer hilft, bekommt die Hälfte der Knochen.
+- **Familienrat:** Themen sammeln, Wochenrückblick ansehen, den Rat abschließen. Tag und Uhrzeit stellen die Eltern unter Einstellungen ein; Tikko erinnert alle am Ratstag.
+- **Jahreszeiten:** Die Bulldogge trägt Mütze, Schal, Blume, Sonnenbrille oder Blatt, dazu schneit oder blüht es leise. Die Eltern können es abschalten.
+
+## Tickets aus Home Assistant
+
+Unter Einstellungen, Tickets aus Home Assistant, einen Schlüssel erzeugen. Er wird nur einmal angezeigt, zusammen mit fertigem YAML für die `configuration.yaml`. Beispiel für den Aufruf:
+
+```yaml
+action: rest_command.tikko_ticket
+data:
+  titel: "Wäsche aufhängen"
+  quelle: "waschmaschine"
+  wer: "Lena"
+```
+
+Mit `quelle` entsteht kein zweites offenes Ticket derselben Herkunft. Mit `tun: weg` und derselben Quelle verschwindet ein noch nicht angefangenes Ticket wieder.
+
 ## Gut zu wissen
 
 Tikko ist für das Heimnetz gedacht. Bitte nicht über eine Portfreigabe ins Internet stellen.

@@ -1,0 +1,969 @@
+#!/usr/bin/env python3
+"""Tikko – das Ticketsystem für die Familie. Nur Python-Standardbibliothek."""
+import calendar, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, sys, threading, time, zipfile
+from datetime import date, datetime, timedelta
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+VERSION = "1.1.1"
+NEU = ["Tikko hält sich jetzt selbst aktuell: Es sucht jede Nacht nach einer neuen Version und spielt sie ein.",
+       "Updates lassen sich in den Einstellungen auch von Hand suchen und einspielen."]
+HIER = os.path.dirname(os.path.abspath(__file__))
+WEB = os.path.join(HIER, "web")
+DATEN = os.environ.get("TIKKO_DATEN", os.path.join(HIER, "daten"))
+FOTOS = os.path.join(DATEN, "fotos")
+SICHERUNG = os.path.join(DATEN, "sicherung")
+UPDATE = os.path.join(os.environ.get("TIKKO_UPDATE", "/var/lib/tikko-update"), "status.json")
+LAUF = os.environ.get("TIKKO_LAUF", "/run/tikko")
+SITZUNG_TAGE = 180
+STATUS = ("neu", "angenommen", "arbeit", "pruefen", "fertig")
+KATEGORIEN = ("kaputt", "besorgen", "aufraeumen", "wunsch", "termin", "anderes")
+SPERRE = threading.RLock()
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS einst(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS person(id INTEGER PRIMARY KEY, name TEXT NOT NULL, rolle TEXT NOT NULL, bild TEXT NOT NULL, farbe TEXT NOT NULL,
+  pin TEXT, salz TEXT, thema TEXT DEFAULT 'dunkel', aktiv INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS sitzung(hash TEXT PRIMARY KEY, person INTEGER NOT NULL, bis INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ticket(id INTEGER PRIMARY KEY, titel TEXT NOT NULL, text TEXT DEFAULT '', bild TEXT NOT NULL, kat TEXT NOT NULL, raum TEXT DEFAULT '',
+  status TEXT NOT NULL, eilig INTEGER DEFAULT 0, wer INTEGER, von INTEGER, bis TEXT, knochen INTEGER DEFAULT 1, nur_gross INTEGER DEFAULT 0,
+  wdh INTEGER, foto TEXT, erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL, fertig INTEGER);
+CREATE TABLE IF NOT EXISTS schritt(id INTEGER PRIMARY KEY, ticket INTEGER NOT NULL, text TEXT NOT NULL, ok INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS verlauf(id INTEGER PRIMARY KEY, ticket INTEGER NOT NULL, person INTEGER, art TEXT NOT NULL, text TEXT DEFAULT '', zeit INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS wichtig(ticket INTEGER, person INTEGER, herzen INTEGER, PRIMARY KEY(ticket, person));
+CREATE TABLE IF NOT EXISTS konto(id INTEGER PRIMARY KEY, person INTEGER NOT NULL, menge INTEGER NOT NULL, grund TEXT NOT NULL, bild TEXT, ticket INTEGER, zeit INTEGER NOT NULL, gesehen INTEGER DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS konto_ticket ON konto(ticket) WHERE ticket IS NOT NULL;
+CREATE TABLE IF NOT EXISTS belohnung(id INTEGER PRIMARY KEY, titel TEXT NOT NULL, bild TEXT NOT NULL, preis INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS einloesung(id INTEGER PRIMARY KEY, person INTEGER NOT NULL, titel TEXT NOT NULL, bild TEXT NOT NULL, preis INTEGER NOT NULL,
+  status TEXT NOT NULL, zeit INTEGER NOT NULL, durch INTEGER);
+CREATE TABLE IF NOT EXISTS trophaee(person INTEGER, schluessel TEXT, zeit INTEGER NOT NULL, gesehen INTEGER DEFAULT 0, PRIMARY KEY(person, schluessel));
+CREATE TABLE IF NOT EXISTS wdh(id INTEGER PRIMARY KEY, titel TEXT NOT NULL, bild TEXT NOT NULL, kat TEXT NOT NULL, raum TEXT DEFAULT '', knochen INTEGER DEFAULT 1,
+  nur_gross INTEGER DEFAULT 0, alle INTEGER NOT NULL, einheit TEXT NOT NULL, tag INTEGER NOT NULL, naechst TEXT NOT NULL, leute TEXT NOT NULL,
+  dran INTEGER DEFAULT 0, schritte TEXT DEFAULT '[]');
+CREATE INDEX IF NOT EXISTS t_status ON ticket(status);
+CREATE INDEX IF NOT EXISTS s_ticket ON schritt(ticket);
+CREATE INDEX IF NOT EXISTS v_ticket ON verlauf(ticket);
+"""
+GESEHEN_BELOHNUNGEN = [("30 Minuten zocken", "1f3ae", 12), ("Länger aufbleiben", "1f319", 15), ("Filmabend aussuchen", "1f37f", 20), ("Übernachtungsbesuch", "26fa", 35)]
+RAEUME = ["Küche", "Bad", "Wohnzimmer", "Schlafzimmer", "Kinderzimmer", "Flur", "Keller", "Garage", "Garten"]
+
+# Trophäen: Schlüssel, Titel, Beschreibung, Symbol, Ziel, für wen
+TROPHAEEN = [
+    ("erstes", "Erster Biss", "Das erste Ticket geschafft", "1f3af", 1, "alle"),
+    ("zehn", "Anpacker", "10 Tickets geschafft", "1f91d", 10, "kind"),
+    ("tonne", "Tonnen-Profi", "10-mal eine Tonne rausgestellt", "1f5d1-fe0f", 10, "kind"),
+    ("sammler", "Knochen-Sammler", "50 Knochen verdient", "1f9b4", 50, "kind"),
+    ("ordnung", "Ordnungs-Ass", "10-mal aufgeräumt", "1f9f9", 10, "alle"),
+    ("woche", "Wochen-Star", "5 Tickets in einer Woche", "1f947", 5, "kind"),
+    ("feuerwehr", "Feuerwehr", "5 brennende Tickets gelöscht", "1f9ef", 5, "eltern"),
+    ("heimwerker", "Heimwerker", "25 Sachen repariert", "1f527", 25, "eltern"),
+    ("puenktlich", "Dranbleiber", "20 Tickets rechtzeitig geschafft", "23f0", 20, "alle"),
+    ("wunsch", "Wunscherfüller", "20 Wünsche erfüllt", "1fa84", 20, "eltern"),
+    ("legende", "Hauslegende", "100 Tickets geschafft", "1f451", 100, "alle"),
+]
+
+
+class Fehler(Exception):
+    def __init__(self, text, code=400):
+        super().__init__(text)
+        self.code = code
+
+
+def heute():
+    return date.today()
+
+
+def jetzt():
+    return int(time.time())
+
+
+def woche_ab(tag=None):
+    t = tag or heute()
+    m = t - timedelta(days=t.weekday())
+    return int(datetime(m.year, m.month, m.day).timestamp())
+
+
+def wort(d, k, laenge, pflicht=False, name="Das Feld"):
+    v = d.get(k)
+    v = "" if v is None else v
+    if not isinstance(v, str):
+        raise Fehler("Ungültige Eingabe.")
+    v = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", v).strip()
+    if pflicht and not v:
+        raise Fehler(f"{name} fehlt noch.")
+    if len(v) > laenge:
+        raise Fehler(f"{name} ist zu lang (höchstens {laenge} Zeichen).")
+    return v
+
+
+def zahl(d, k, lo, hi, vor=None):
+    v = d.get(k, vor)
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        raise Fehler("Ungültige Zahl.")
+    return v
+
+
+def tag_(v):
+    if not v:
+        return None
+    try:
+        return date.fromisoformat(v).isoformat()
+    except (TypeError, ValueError):
+        raise Fehler("Das Datum ist ungültig.")
+
+
+def symbol(v):
+    if not isinstance(v, str) or not re.fullmatch(r"[0-9a-f-]{4,24}", v) or not os.path.isfile(os.path.join(WEB, "img", "e", v + ".webp")):
+        raise Fehler("Dieses Symbol gibt es nicht.")
+    return v
+
+
+def weiter(tag, alle, einheit, anker):
+    if einheit == "tag":
+        return tag + timedelta(days=alle)
+    if einheit == "woche":
+        return tag + timedelta(weeks=alle)
+    m = tag.month - 1 + alle
+    j, m = tag.year + m // 12, m % 12 + 1
+    return date(j, m, min(anker, calendar.monthrange(j, m)[1]))
+
+
+def pin_hash(pin, salz):
+    return hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(salz), 200_000).hex()
+
+
+class Tikko:
+    def __init__(self):
+        for p in (DATEN, FOTOS, SICHERUNG):
+            os.makedirs(p, mode=0o700, exist_ok=True)
+        self.db = sqlite3.connect(os.path.join(DATEN, "tikko.db"), check_same_thread=False, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.executescript(SCHEMA)
+        self.versuche = {}
+
+    # --- kleine Helfer ---
+    def alle(self, sql, *a):
+        return [dict(r) for r in self.db.execute(sql, a)]
+
+    def eins(self, sql, *a):
+        r = self.db.execute(sql, a).fetchone()
+        return dict(r) if r else None
+
+    def wert(self, sql, *a):
+        r = self.db.execute(sql, a).fetchone()
+        return r[0] if r else None
+
+    def einst(self, k, vor=None):
+        v = self.wert("SELECT v FROM einst WHERE k=?", k)
+        return vor if v is None else json.loads(v)
+
+    def setze(self, k, v):
+        self.db.execute("INSERT INTO einst VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, json.dumps(v, ensure_ascii=False)))
+
+    def stand(self):
+        try:
+            u = os.stat(UPDATE).st_mtime_ns
+        except OSError:
+            u = 0
+        return f"{self.einst('rev', 0)}.{heute().isoformat()}.{VERSION}.{u}.{int(self.update_wartet())}"
+
+    # --- Updates (die Arbeit macht aktualisieren.py als root) ---
+    @staticmethod
+    def update_wartet():
+        return any(os.path.exists(os.path.join(LAUF, "update-" + w)) for w in ("suchen", "einspielen"))
+
+    def update_stand(self):
+        try:
+            with open(UPDATE, encoding="utf-8") as f:
+                s = json.load(f)
+        except (OSError, ValueError):
+            return None
+        if s.get("zustand") in ("sucht", "laeuft") and time.time() - os.stat(UPDATE).st_mtime > 1500:
+            s.update(zustand="fehler", meldung="Das letzte Update wurde unterbrochen. Bitte noch einmal suchen.")
+        return {**s, "wartet": self.update_wartet(), "punkte": NEU}
+
+    def update(self, ich, d):
+        self.nur_gross(ich)
+        w = d.get("tun")
+        if w not in ("suchen", "einspielen", "auto-an", "auto-aus"):
+            raise Fehler("Unbekannte Aktion.")
+        try:
+            if w.startswith("auto"):
+                for x in ("auto-an", "auto-aus"):
+                    if os.path.lexists(os.path.join(LAUF, "update-" + x)):
+                        os.unlink(os.path.join(LAUF, "update-" + x))
+            with open(os.path.join(LAUF, "update-" + w), "w"):
+                pass
+        except OSError:
+            raise Fehler("Die Update-Funktion ist auf diesem Server nicht eingerichtet.", 503)
+
+    def notiz(self, t, p, art, text=""):
+        self.db.execute("INSERT INTO verlauf(ticket,person,art,text,zeit) VALUES(?,?,?,?,?)", (t, p, art, text, jetzt()))
+
+    # --- Anmeldung ---
+    def person_zu(self, token):
+        if not token:
+            return None
+        return self.eins("SELECT p.* FROM sitzung s JOIN person p ON p.id=s.person WHERE s.hash=? AND s.bis>? AND p.aktiv=1",
+                         hashlib.sha256(token.encode()).hexdigest(), jetzt())
+
+    def sitzung(self, pid):
+        tok = secrets.token_urlsafe(32)
+        self.db.execute("DELETE FROM sitzung WHERE bis<?", (jetzt(),))
+        self.db.execute("INSERT INTO sitzung VALUES(?,?,?)", (hashlib.sha256(tok.encode()).hexdigest(), pid, jetzt() + SITZUNG_TAGE * 86400))
+        return tok
+
+    def pin_setzen(self, pid, pin):
+        if pin:
+            if not isinstance(pin, str) or not re.fullmatch(r"\d{4,8}", pin):
+                raise Fehler("Die PIN braucht 4 bis 8 Ziffern.")
+            salz = secrets.token_hex(16)
+            self.db.execute("UPDATE person SET pin=?, salz=? WHERE id=?", (pin_hash(pin, salz), salz, pid))
+        else:
+            self.db.execute("UPDATE person SET pin=NULL, salz=NULL WHERE id=?", (pid,))
+
+    def pin_ok(self, p, pin):
+        if not p["pin"]:
+            return True
+        n, bis = self.versuche.get(p["id"], (0, 0))
+        if bis > time.time():
+            raise Fehler(f"Zu viele Versuche. Bitte {int(bis - time.time()) + 1} Sekunden warten.", 429)
+        if isinstance(pin, str) and len(pin) <= 8 and hmac.compare_digest(pin_hash(pin, p["salz"]), p["pin"]):
+            self.versuche.pop(p["id"], None)
+            return True
+        n += 1
+        self.versuche[p["id"]] = (n, time.time() + min(900, 30 * 2 ** (n // 5 - 1)) if n % 5 == 0 else 0)
+        return False
+
+    def anmelden(self, d):
+        p = self.eins("SELECT * FROM person WHERE id=? AND aktiv=1", zahl(d, "id", 1, 10**9))
+        if not p:
+            raise Fehler("Diese Person gibt es nicht.", 404)
+        if not self.pin_ok(p, d.get("pin")):
+            raise Fehler("Die PIN stimmt nicht.", 403)
+        return self.sitzung(p["id"])
+
+    # --- Personen ---
+    def person_felder(self, d):
+        rolle = d.get("rolle")
+        if rolle not in ("eltern", "kind"):
+            raise Fehler("Bitte Elternteil oder Kind wählen.")
+        farbe = d.get("farbe")
+        if not isinstance(farbe, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", farbe):
+            raise Fehler("Bitte eine Farbe wählen.")
+        return wort(d, "name", 24, True, "Der Name"), rolle, symbol(d.get("bild")), farbe
+
+    def einrichten(self, d):
+        if self.wert("SELECT COUNT(*) FROM person"):
+            raise Fehler("Tikko ist schon eingerichtet.", 409)
+        leute = d.get("leute")
+        if not isinstance(leute, list) or not 1 <= len(leute) <= 12 or not all(isinstance(x, dict) for x in leute):
+            raise Fehler("Bitte mindestens eine Person anlegen.")
+        if leute[0].get("rolle") != "eltern":
+            raise Fehler("Die erste Person muss ein Elternteil sein.")
+        ids = []
+        for x in leute:
+            f = self.person_felder(x)
+            if f[1] == "eltern" and not x.get("pin"):
+                raise Fehler(f"{f[0]} braucht eine PIN, weil Eltern Knochen vergeben dürfen.")
+            pid = self.db.execute("INSERT INTO person(name,rolle,bild,farbe) VALUES(?,?,?,?)", f).lastrowid
+            self.pin_setzen(pid, x.get("pin"))
+            ids.append((pid, f[1]))
+        for b in GESEHEN_BELOHNUNGEN:
+            self.db.execute("INSERT INTO belohnung(titel,bild,preis) VALUES(?,?,?)", b)
+        self.setze("raeume", RAEUME)
+        self.setze("ziel", {"titel": "Gemeinsamer Ausflug", "bild": "1f3a1", "anzahl": 50, "ab": jetzt()})
+        if d.get("beispiele") is True:
+            self.beispiele(ids)
+        return self.sitzung(ids[0][0])
+
+    def beispiele(self, ids):
+        ich = ids[0][0]
+        kind = next((i for i, r in ids if r == "kind"), None)
+        h = heute()
+        bsp = [("Wasserhahn im Bad tropft", "1f4a7", "kaputt", "Bad", "angenommen", 2, ich, h, 3, 1, ["Dichtung besorgen", "Wasser abstellen", "Dichtung tauschen"]),
+               ("Lampe im Flur flackert", "1f4a1", "kaputt", "Flur", "neu", 0, None, None, 2, 1, []),
+               ("Blumen gießen", "1fab4", "anderes", "Wohnzimmer", "neu", 0, None, None, 1, 0, []),
+               ("Garage aufräumen", "1f9f9", "aufraeumen", "Garage", "neu", 0, None, None, 4, 0, ["Werkzeug sortieren", "Boden fegen", "Kisten beschriften"]),
+               ("Papiertonne rausstellen", "1f5d1-fe0f", "anderes", "", "angenommen", 1, kind or ich, h + timedelta(days=1), 2, 0, [])]
+        for ti, b, k, r, s, e, w, bis, kn, g, st in bsp:
+            tid = self.db.execute("INSERT INTO ticket(titel,bild,kat,raum,status,eilig,wer,von,bis,knochen,nur_gross,erstellt,geaendert) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                  (ti, b, k, r, s, e, w, ich, bis and bis.isoformat(), kn, g, jetzt(), jetzt())).lastrowid
+            for x in st:
+                self.db.execute("INSERT INTO schritt(ticket,text) VALUES(?,?)", (tid, x))
+            self.notiz(tid, ich, "erstellt")
+
+    def person_speichern(self, ich, d):
+        gross = ich["rolle"] == "eltern"
+        pid = d.get("id")
+        if pid is None:
+            if not gross:
+                raise Fehler("Das dürfen nur Eltern.", 403)
+            if self.wert("SELECT COUNT(*) FROM person WHERE aktiv=1") >= 12:
+                raise Fehler("Mehr als 12 Personen gehen nicht.")
+            f = self.person_felder(d)
+            if f[1] == "eltern" and not d.get("pin"):
+                raise Fehler("Eltern brauchen eine PIN.")
+            pid = self.db.execute("INSERT INTO person(name,rolle,bild,farbe) VALUES(?,?,?,?)", f).lastrowid
+            self.pin_setzen(pid, d.get("pin"))
+            return
+        p = self.eins("SELECT * FROM person WHERE id=? AND aktiv=1", zahl(d, "id", 1, 10**9))
+        if not p:
+            raise Fehler("Diese Person gibt es nicht.", 404)
+        if not gross and p["id"] != ich["id"]:
+            raise Fehler("Das dürfen nur Eltern.", 403)
+        d = {"name": p["name"], "rolle": p["rolle"], "bild": p["bild"], "farbe": p["farbe"], **d}
+        if not gross:
+            d["rolle"], d["name"] = p["rolle"], p["name"]
+        f = self.person_felder(d)
+        if p["rolle"] == "eltern" and f[1] == "kind" and self.wert("SELECT COUNT(*) FROM person WHERE aktiv=1 AND rolle='eltern'") < 2:
+            raise Fehler("Mindestens ein Elternteil muss bleiben.")
+        if f[1] == "eltern" and not p["pin"] and not d.get("pin"):
+            raise Fehler("Eltern brauchen eine PIN.")
+        self.db.execute("UPDATE person SET name=?,rolle=?,bild=?,farbe=? WHERE id=?", (*f, pid))
+        if d.get("thema") in ("dunkel", "hell"):
+            self.db.execute("UPDATE person SET thema=? WHERE id=?", (d["thema"], pid))
+        if d.get("pin") or (d.get("pin_weg") is True and f[1] == "kind"):
+            if pid == ich["id"] and not self.pin_ok(p, d.get("pin_alt")):
+                raise Fehler("Die alte PIN stimmt nicht.", 403)
+            self.pin_setzen(pid, d.get("pin"))
+            if pid != ich["id"]:
+                self.db.execute("DELETE FROM sitzung WHERE person=?", (pid,))
+
+    def person_weg(self, ich, d):
+        self.nur_gross(ich)
+        pid = zahl(d, "id", 1, 10**9)
+        if pid == ich["id"]:
+            raise Fehler("Dich selbst kannst du nicht entfernen.")
+        self.db.execute("UPDATE person SET aktiv=0 WHERE id=?", (pid,))
+        self.db.execute("DELETE FROM sitzung WHERE person=?", (pid,))
+        self.db.execute("UPDATE ticket SET wer=NULL, status='neu' WHERE wer=? AND status!='fertig'", (pid,))
+        self.db.execute("DELETE FROM einloesung WHERE person=? AND status='offen'", (pid,))
+        for w in self.alle("SELECT * FROM wdh"):
+            l = [x for x in json.loads(w["leute"]) if x != pid]
+            self.db.execute("UPDATE wdh SET leute=?, dran=0 WHERE id=? AND leute!=?", (json.dumps(l), w["id"], json.dumps(l)))
+
+    @staticmethod
+    def nur_gross(ich):
+        if ich["rolle"] != "eltern":
+            raise Fehler("Das dürfen nur Eltern.", 403)
+
+    # --- Tickets ---
+    def ticket(self, d):
+        t = self.eins("SELECT * FROM ticket WHERE id=?", zahl(d, "id", 1, 10**12))
+        if not t:
+            raise Fehler("Dieses Ticket gibt es nicht mehr.", 404)
+        return t
+
+    def wer_gueltig(self, wer, nur_gross):
+        if wer is None:
+            return None
+        p = self.eins("SELECT * FROM person WHERE id=? AND aktiv=1", wer) if isinstance(wer, int) and not isinstance(wer, bool) else None
+        if not p:
+            raise Fehler("Diese Person gibt es nicht.")
+        if nur_gross and p["rolle"] != "eltern":
+            raise Fehler("Dieses Ticket ist nur für Erwachsene.")
+        return wer
+
+    def ticket_speichern(self, ich, d):
+        gross = ich["rolle"] == "eltern"
+        alt = self.ticket(d) if d.get("id") is not None else None
+        if alt and not (gross or alt["von"] == ich["id"]):
+            raise Fehler("Ändern dürfen das nur Eltern oder wer es aufgegeben hat.", 403)
+        if alt and alt["status"] == "fertig":
+            raise Fehler("Fertige Tickets lassen sich nicht mehr ändern.")
+        titel = wort(d, "titel", 120, True, "Der Titel")
+        kat = d.get("kat")
+        if kat not in KATEGORIEN:
+            raise Fehler("Bitte auswählen, worum es geht.")
+        eilig = zahl(d, "eilig", 0, 2, 0)
+        bis = tag_(d.get("bis"))
+        if gross:
+            knochen, ng = zahl(d, "knochen", 0, 5, 1), 1 if d.get("nur_gross") is True else 0
+        else:
+            knochen, ng = (alt["knochen"], alt["nur_gross"]) if alt else (1, 0)
+        wer = d.get("wer")
+        if not gross and wer != (alt["wer"] if alt else None) and wer != ich["id"]:
+            raise Fehler("Du kannst Tickets nur dir selbst geben.", 403)
+        wer = self.wer_gueltig(wer, ng)
+        werte = (titel, wort(d, "text", 2000, name="Die Beschreibung"), symbol(d.get("bild")), kat, wort(d, "raum", 40), eilig, bis, knochen, ng)
+        if alt:
+            self.db.execute("UPDATE ticket SET titel=?,text=?,bild=?,kat=?,raum=?,eilig=?,bis=?,knochen=?,nur_gross=?,geaendert=? WHERE id=?", (*werte, jetzt(), alt["id"]))
+            if wer != alt["wer"]:
+                self.db.execute("UPDATE ticket SET wer=?, status=? WHERE id=?", (wer, "angenommen" if wer else "neu", alt["id"]))
+                self.notiz(alt["id"], ich["id"], "vergeben", self.name(wer))
+            else:
+                self.notiz(alt["id"], ich["id"], "geaendert")
+            return {"id": alt["id"]}
+        tid = self.db.execute("INSERT INTO ticket(titel,text,bild,kat,raum,eilig,bis,knochen,nur_gross,wer,von,status,erstellt,geaendert) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                              (*werte, wer, ich["id"], "angenommen" if wer else "neu", jetzt(), jetzt())).lastrowid
+        self.schritte_anlegen(tid, d.get("schritte"))
+        self.notiz(tid, ich["id"], "erstellt")
+        return {"id": tid}
+
+    def schritte_anlegen(self, tid, l):
+        if l is None:
+            return
+        if not isinstance(l, list) or len(l) > 30:
+            raise Fehler("Höchstens 30 Schritte.")
+        for x in l:
+            s = wort({"s": x}, "s", 140, name="Der Schritt")
+            if s:
+                self.db.execute("INSERT INTO schritt(ticket,text) VALUES(?,?)", (tid, s))
+
+    def name(self, pid):
+        return (self.wert("SELECT name FROM person WHERE id=?", pid) or "") if pid else ""
+
+    def darf_pruefen(self, ich, t):
+        if t["wer"] == ich["id"]:
+            return False
+        if ich["rolle"] == "eltern":
+            return True
+        macher = self.eins("SELECT rolle FROM person WHERE id=?", t["wer"]) if t["wer"] else None
+        return t["von"] == ich["id"] and bool(macher) and macher["rolle"] == "eltern"
+
+    def handeln(self, ich, d):
+        t, tun, gross = self.ticket(d), d.get("tun"), ich["rolle"] == "eltern"
+        mein, st = t["wer"] == ich["id"], t["status"]
+        erg = {}
+
+        def auf(status, **f):
+            f.update(status=status, geaendert=jetzt())
+            self.db.execute("UPDATE ticket SET " + ",".join(f"{k}=?" for k in f) + " WHERE id=?", (*f.values(), t["id"]))
+
+        if tun == "nehmen":
+            if st != "neu" or t["wer"]:
+                raise Fehler("Da war jemand schneller.", 409)
+            self.wer_gueltig(ich["id"], t["nur_gross"])
+            auf("angenommen", wer=ich["id"])
+            self.notiz(t["id"], ich["id"], "genommen")
+        elif tun == "start":
+            if not mein or st not in ("angenommen", "pruefen"):
+                raise Fehler("Das geht gerade nicht.", 409)
+            auf("arbeit")
+            self.notiz(t["id"], ich["id"], "start")
+        elif tun == "abgeben":
+            if not (mein or gross) or st not in ("angenommen", "arbeit"):
+                raise Fehler("Das geht gerade nicht.", 409)
+            auf("neu", wer=None)
+            self.notiz(t["id"], ich["id"], "abgegeben")
+        elif tun == "warten":
+            if not (mein or gross) or st != "arbeit":
+                raise Fehler("Das geht gerade nicht.", 409)
+            auf("angenommen")
+        elif tun == "fertig":
+            if not mein or st not in ("angenommen", "arbeit"):
+                raise Fehler("Das geht gerade nicht.", 409)
+            if gross and (t["von"] in (ich["id"], None) or not self.wert("SELECT COUNT(*) FROM person WHERE id=? AND aktiv=1", t["von"])):
+                self.abschliessen(t, ich)
+                erg["abgerissen"] = True
+            else:
+                auf("pruefen")
+                self.notiz(t["id"], ich["id"], "fertig")
+        elif tun == "passt":
+            if st != "pruefen" or not self.darf_pruefen(ich, t):
+                raise Fehler("Dieses Ticket kannst du nicht freigeben.", 403)
+            self.abschliessen(t, ich)
+            erg["abgerissen"] = True
+        elif tun == "nochmal":
+            if st != "pruefen" or not self.darf_pruefen(ich, t):
+                raise Fehler("Dieses Ticket kannst du nicht zurückgeben.", 403)
+            auf("arbeit")
+            self.notiz(t["id"], ich["id"], "nochmal", wort(d, "text", 500))
+        elif tun == "oeffnen":
+            self.nur_gross(ich)
+            if st != "fertig":
+                raise Fehler("Das geht gerade nicht.", 409)
+            aktiv = t["wer"] and self.wert("SELECT aktiv FROM person WHERE id=?", t["wer"])
+            auf("angenommen" if aktiv else "neu", wer=t["wer"] if aktiv else None, fertig=None)
+            self.notiz(t["id"], ich["id"], "geoeffnet")
+        elif tun == "loeschen":
+            if not (gross or (t["von"] == ich["id"] and st == "neu")):
+                raise Fehler("Löschen dürfen nur Eltern.", 403)
+            for tab in ("schritt", "verlauf", "wichtig"):
+                self.db.execute(f"DELETE FROM {tab} WHERE ticket=?", (t["id"],))
+            self.db.execute("DELETE FROM ticket WHERE id=?", (t["id"],))
+            self.foto_weg(t["foto"])
+        elif tun == "herzen":
+            self.db.execute("INSERT INTO wichtig VALUES(?,?,?) ON CONFLICT(ticket,person) DO UPDATE SET herzen=excluded.herzen", (t["id"], ich["id"], zahl(d, "herzen", 0, 5)))
+        elif tun == "kommentar":
+            self.notiz(t["id"], ich["id"], "kommentar", wort(d, "text", 1000, True, "Der Kommentar"))
+            self.db.execute("UPDATE ticket SET geaendert=? WHERE id=?", (jetzt(), t["id"]))
+        elif tun in ("schritt", "schritt_neu", "schritt_weg"):
+            if not (gross or mein or t["von"] == ich["id"]) or st == "fertig":
+                raise Fehler("Das geht gerade nicht.", 403)
+            if tun == "schritt_neu":
+                if self.wert("SELECT COUNT(*) FROM schritt WHERE ticket=?", t["id"]) >= 30:
+                    raise Fehler("Höchstens 30 Schritte.")
+                self.db.execute("INSERT INTO schritt(ticket,text) VALUES(?,?)", (t["id"], wort(d, "text", 140, True, "Der Schritt")))
+            elif tun == "schritt":
+                self.db.execute("UPDATE schritt SET ok=? WHERE id=? AND ticket=?", (1 if d.get("ok") is True else 0, zahl(d, "schritt", 1, 10**12), t["id"]))
+            else:
+                self.db.execute("DELETE FROM schritt WHERE id=? AND ticket=?", (zahl(d, "schritt", 1, 10**12), t["id"]))
+        else:
+            raise Fehler("Unbekannte Aktion.")
+        return erg
+
+    def abschliessen(self, t, ich):
+        n = jetzt()
+        self.db.execute("UPDATE ticket SET status='fertig', fertig=?, geaendert=? WHERE id=?", (n, n, t["id"]))
+        self.db.execute("UPDATE schritt SET ok=1 WHERE ticket=?", (t["id"],))
+        self.notiz(t["id"], ich["id"], "passt")
+        p = self.eins("SELECT * FROM person WHERE id=?", t["wer"])
+        if p and p["rolle"] == "kind" and t["knochen"]:
+            self.db.execute("INSERT OR IGNORE INTO konto(person,menge,grund,bild,ticket,zeit) VALUES(?,?,?,?,?,?)", (p["id"], t["knochen"], t["titel"], t["bild"], t["id"], n))
+        if p:
+            for tr in self.trophaeen(p):
+                if tr["n"] >= tr["ziel"]:
+                    self.db.execute("INSERT OR IGNORE INTO trophaee(person,schluessel,zeit) VALUES(?,?,?)", (p["id"], tr["k"], n))
+
+    def trophaeen(self, p):
+        q = lambda wo, *a: self.wert(f"SELECT COUNT(*) FROM ticket WHERE wer=? AND status='fertig' AND ({wo})", p["id"], *a)
+        stand = {
+            "erstes": lambda: q("1"), "zehn": lambda: q("1"), "legende": lambda: q("1"),
+            "tonne": lambda: q("bild='1f5d1-fe0f'"), "ordnung": lambda: q("kat='aufraeumen'"), "woche": lambda: q("fertig>=?", woche_ab()),
+            "sammler": lambda: self.wert("SELECT COALESCE(SUM(menge),0) FROM konto WHERE person=? AND menge>0", p["id"]),
+            "feuerwehr": lambda: q("eilig=2"), "heimwerker": lambda: q("kat='kaputt'"), "wunsch": lambda: q("kat='wunsch'"),
+            "puenktlich": lambda: q("bis IS NOT NULL AND date(fertig,'unixepoch','localtime')<=bis"),
+        }
+        hat = {r["schluessel"]: r["zeit"] for r in self.alle("SELECT * FROM trophaee WHERE person=?", p["id"])}
+        return [{"k": k, "titel": ti, "text": tx, "bild": b, "ziel": z, "n": min(z, stand[k]()), "seit": hat.get(k)}
+                for k, ti, tx, b, z, w in TROPHAEEN if w in ("alle", p["rolle"])]
+
+    # --- Fotos ---
+    def foto_weg(self, f):
+        if f:
+            try:
+                os.remove(os.path.join(FOTOS, os.path.basename(f)))
+            except OSError:
+                pass
+
+    def foto(self, ich, tid, daten):
+        t = self.ticket({"id": tid})
+        if not (ich["rolle"] == "eltern" or ich["id"] in (t["von"], t["wer"])):
+            raise Fehler("Fotos dürfen nur Eltern oder Beteiligte ändern.", 403)
+        if daten[:3] == b"\xff\xd8\xff":
+            end = "jpg"
+        elif daten[:8] == b"\x89PNG\r\n\x1a\n":
+            end = "png"
+        elif daten[:4] == b"RIFF" and daten[8:12] == b"WEBP":
+            end = "webp"
+        else:
+            raise Fehler("Bitte ein Foto als JPG, PNG oder WebP wählen.")
+        name = f"{tid}-{secrets.token_hex(8)}.{end}"
+        with open(os.path.join(FOTOS, name), "wb") as f:
+            f.write(daten)
+        self.db.execute("UPDATE ticket SET foto=?, geaendert=? WHERE id=?", (name, jetzt(), tid))
+        self.foto_weg(t["foto"])
+        self.notiz(tid, ich["id"], "foto")
+
+    # --- Belohnungen ---
+    def guthaben(self, pid):
+        return (self.wert("SELECT COALESCE(SUM(menge),0) FROM konto WHERE person=?", pid)
+                - self.wert("SELECT COALESCE(SUM(preis),0) FROM einloesung WHERE person=? AND status='offen'", pid))
+
+    def belohnung_speichern(self, ich, d):
+        self.nur_gross(ich)
+        w = (wort(d, "titel", 60, True, "Der Name"), symbol(d.get("bild")), zahl(d, "preis", 1, 999))
+        if d.get("id") is not None:
+            self.db.execute("UPDATE belohnung SET titel=?,bild=?,preis=? WHERE id=?", (*w, zahl(d, "id", 1, 10**9)))
+        else:
+            self.db.execute("INSERT INTO belohnung(titel,bild,preis) VALUES(?,?,?)", w)
+
+    def belohnung_weg(self, ich, d):
+        self.nur_gross(ich)
+        self.db.execute("DELETE FROM belohnung WHERE id=?", (zahl(d, "id", 1, 10**9),))
+
+    def einloesen(self, ich, d):
+        if ich["rolle"] != "kind":
+            raise Fehler("Belohnungen sind für die Kinder.", 403)
+        b = self.eins("SELECT * FROM belohnung WHERE id=?", zahl(d, "id", 1, 10**9))
+        if not b:
+            raise Fehler("Diese Belohnung gibt es nicht mehr.", 404)
+        if self.guthaben(ich["id"]) < b["preis"]:
+            raise Fehler("Dafür fehlen dir noch Knochen.", 409)
+        self.db.execute("INSERT INTO einloesung(person,titel,bild,preis,status,zeit) VALUES(?,?,?,?,'offen',?)", (ich["id"], b["titel"], b["bild"], b["preis"], jetzt()))
+
+    def entscheiden(self, ich, d):
+        x = self.eins("SELECT * FROM einloesung WHERE id=? AND status='offen'", zahl(d, "id", 1, 10**9))
+        if not x:
+            raise Fehler("Das ist schon entschieden.", 409)
+        ok = d.get("ok") is True
+        if not (ich["rolle"] == "eltern" or (x["person"] == ich["id"] and not ok)):
+            raise Fehler("Das dürfen nur Eltern.", 403)
+        self.db.execute("UPDATE einloesung SET status=?, durch=? WHERE id=?", ("ja" if ok else "nein", ich["id"], x["id"]))
+        if ok:
+            self.db.execute("INSERT INTO konto(person,menge,grund,bild,zeit,gesehen) VALUES(?,?,?,?,?,1)", (x["person"], -x["preis"], x["titel"], x["bild"], jetzt()))
+
+    # --- Wiederholungen ---
+    def wdh_speichern(self, ich, d):
+        self.nur_gross(ich)
+        if d.get("einheit") not in ("tag", "woche", "monat"):
+            raise Fehler("Bitte wählen, wie oft.")
+        kat = d.get("kat") if d.get("kat") in KATEGORIEN else "anderes"
+        n = tag_(d.get("naechst"))
+        if not n:
+            raise Fehler("Bitte den ersten Tag wählen.")
+        if n < heute().isoformat():
+            raise Fehler("Der erste Tag liegt in der Vergangenheit.")
+        leute, ng = d.get("leute") or [], 1 if d.get("nur_gross") is True else 0
+        if not isinstance(leute, list) or len(leute) > 12:
+            raise Fehler("Ungültige Personen.")
+        for p in leute:
+            self.wer_gueltig(p, ng)
+            if p is None:
+                raise Fehler("Ungültige Personen.")
+        s = [x for x in (wort({"s": x}, "s", 140, name="Der Schritt") for x in (d.get("schritte") or [])[:30]) if x]
+        w = dict(titel=wort(d, "titel", 120, True, "Der Titel"), bild=symbol(d.get("bild")), kat=kat, raum=wort(d, "raum", 40), knochen=zahl(d, "knochen", 0, 5, 1), nur_gross=ng,
+                 alle=zahl(d, "alle", 1, 60, 1), einheit=d["einheit"], tag=date.fromisoformat(n).day, naechst=n, leute=json.dumps(leute), schritte=json.dumps(s, ensure_ascii=False))
+        if d.get("id") is not None:
+            alt = self.eins("SELECT * FROM wdh WHERE id=?", zahl(d, "id", 1, 10**9))
+            if not alt:
+                raise Fehler("Diese Wiederholung gibt es nicht mehr.", 404)
+            if alt["naechst"] == n:
+                w["tag"] = alt["tag"]
+            if alt["leute"] != w["leute"]:
+                w["dran"] = 0
+            self.db.execute("UPDATE wdh SET " + ",".join(k + "=?" for k in w) + " WHERE id=?", (*w.values(), alt["id"]))
+        else:
+            self.db.execute(f"INSERT INTO wdh({','.join(w)}) VALUES({','.join('?' * len(w))})", tuple(w.values()))
+        self.faellige()
+
+    def wdh_weg(self, ich, d):
+        self.nur_gross(ich)
+        i = zahl(d, "id", 1, 10**9)
+        self.db.execute("DELETE FROM wdh WHERE id=?", (i,))
+        self.db.execute("UPDATE ticket SET wdh=NULL WHERE wdh=?", (i,))
+
+    def faellige(self):
+        """Legt fällige Wiederholungen an. Ist das vorige Ticket noch offen, kommt kein zweites dazu."""
+        neu = 0
+        for w in self.alle("SELECT * FROM wdh WHERE naechst<=?", heute().isoformat()):
+            tag, leute = date.fromisoformat(w["naechst"]), json.loads(w["leute"])
+            if not self.wert("SELECT COUNT(*) FROM ticket WHERE wdh=? AND status!='fertig'", w["id"]):
+                wer = leute[w["dran"] % len(leute)] if leute else None
+                tid = self.db.execute("INSERT INTO ticket(titel,bild,kat,raum,status,wer,bis,knochen,nur_gross,wdh,erstellt,geaendert) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                                      (w["titel"], w["bild"], w["kat"], w["raum"], "angenommen" if wer else "neu", wer, tag.isoformat(), w["knochen"], w["nur_gross"], w["id"], jetzt(), jetzt())).lastrowid
+                self.schritte_anlegen(tid, json.loads(w["schritte"]))
+                self.notiz(tid, None, "wiederholung")
+                w["dran"] = (w["dran"] + 1) % max(1, len(leute))
+                neu += 1
+            while tag <= heute():
+                tag = weiter(tag, w["alle"], w["einheit"], w["tag"])
+            self.db.execute("UPDATE wdh SET naechst=?, dran=? WHERE id=?", (tag.isoformat(), w["dran"], w["id"]))
+        return neu
+
+    # --- Einstellungen ---
+    def einstellungen(self, ich, d):
+        self.nur_gross(ich)
+        if "raeume" in d:
+            r = d["raeume"]
+            if not isinstance(r, list) or len(r) > 30:
+                raise Fehler("Höchstens 30 Räume.")
+            self.setze("raeume", [x for x in dict.fromkeys(wort({"s": x}, "s", 40, name="Der Raum") for x in r) if x])
+        if "ziel" in d:
+            z = d["ziel"] if isinstance(d["ziel"], dict) else {}
+            alt = self.einst("ziel")
+            self.setze("ziel", {"titel": wort(z, "titel", 60, True, "Das Ziel"), "bild": symbol(z.get("bild")), "anzahl": zahl(z, "anzahl", 1, 999), "ab": jetzt() if z.get("neu") is True else alt["ab"]})
+
+    def gesehen(self, ich):
+        self.db.execute("UPDATE konto SET gesehen=1 WHERE person=?", (ich["id"],))
+        self.db.execute("UPDATE trophaee SET gesehen=1 WHERE person=?", (ich["id"],))
+
+    # --- Ausgabe ---
+    def oeffentlich(self):
+        if not self.wert("SELECT COUNT(*) FROM person"):
+            return {"einrichten": True, "version": VERSION}
+        return {"anmelden": True, "version": VERSION, "personen": self.alle("SELECT id,name,rolle,bild,farbe,pin IS NOT NULL AS pin FROM person WHERE aktiv=1 ORDER BY id")}
+
+    def zustand(self, ich):
+        self_aus = {"rev": self.stand(), "version": VERSION, "heute": heute().isoformat(), "ich": ich["id"], "raeume": self.einst("raeume", [])}
+        ab, w = jetzt() - 21 * 86400, woche_ab()
+        leute = self.alle("SELECT id,name,rolle,bild,farbe,thema,aktiv,pin IS NOT NULL AS pin FROM person ORDER BY id")
+        for p in leute:
+            p["woche"] = self.wert("SELECT COUNT(*) FROM ticket WHERE wer=? AND status='fertig' AND fertig>=?", p["id"], w)
+            p["offen"] = self.wert("SELECT COUNT(*) FROM ticket WHERE wer=? AND status!='fertig'", p["id"])
+            if p["aktiv"]:
+                p["trophaeen"] = self.trophaeen(p)
+            if p["rolle"] == "kind":
+                p["knochen"] = self.guthaben(p["id"])
+        ts = self.alle("SELECT * FROM ticket WHERE status!='fertig' OR fertig>=? ORDER BY eilig DESC, bis IS NULL, bis, id", ab)
+        sch, hz = {}, {}
+        for s in self.alle("SELECT s.* FROM schritt s JOIN ticket t ON t.id=s.ticket WHERE t.status!='fertig' OR t.fertig>=? ORDER BY s.id", ab):
+            sch.setdefault(s["ticket"], []).append({"id": s["id"], "text": s["text"], "ok": s["ok"]})
+        for x in self.alle("SELECT * FROM wichtig WHERE herzen>0"):
+            hz.setdefault(x["ticket"], {})[x["person"]] = x["herzen"]
+        for t in ts:
+            t["schritte"], t["herzen"], t["pruefbar"] = sch.get(t["id"], []), hz.get(t["id"], {}), t["status"] == "pruefen" and self.darf_pruefen(ich, t)
+        if ich["rolle"] == "eltern":
+            self_aus["update"] = self.update_stand()
+        z = self.einst("ziel")
+        z["n"] = self.wert("SELECT COUNT(*) FROM ticket WHERE status='fertig' AND fertig>=?", z["ab"])
+        wd = self.alle("SELECT * FROM wdh ORDER BY naechst, id")
+        for x in wd:
+            x["leute"], x["schritte"] = json.loads(x["leute"]), json.loads(x["schritte"])
+        self_aus.update(personen=leute, tickets=ts, ziel=z, wdh=wd, belohnungen=self.alle("SELECT * FROM belohnung ORDER BY preis, id"),
+                        einloesungen=self.alle("SELECT * FROM einloesung WHERE (status='offen' OR zeit>=?) AND (?='eltern' OR person=?) ORDER BY id DESC", ab, ich["rolle"], ich["id"]),
+                        neues={"knochen": self.alle("SELECT menge,grund,bild FROM konto WHERE person=? AND gesehen=0 AND menge>0 ORDER BY id", ich["id"]),
+                               "trophaeen": [r["schluessel"] for r in self.alle("SELECT schluessel FROM trophaee WHERE person=? AND gesehen=0", ich["id"])]})
+        return self_aus
+
+    def verlauf(self, tid):
+        self.ticket({"id": tid})
+        return self.alle("SELECT person,art,text,zeit FROM verlauf WHERE ticket=? ORDER BY id", tid)
+
+    def archiv(self, q):
+        m = "%" + re.sub(r"([%_\\])", r"\\\1", q[:80]) + "%"
+        return self.alle("SELECT id,titel,bild,wer,fertig,raum FROM ticket WHERE status='fertig' AND (titel LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\' OR raum LIKE ? ESCAPE '\\') ORDER BY fertig DESC LIMIT 200", m, m, m)
+
+    # --- Sicherung ---
+    def kopie(self, ziel):
+        z = sqlite3.connect(ziel)
+        try:
+            self.db.backup(z)
+        finally:
+            z.close()
+
+    def sichern(self):
+        ziel = os.path.join(SICHERUNG, f"tikko-{heute().isoformat()}.db")
+        if not os.path.exists(ziel):
+            self.kopie(ziel + ".tmp")
+            os.replace(ziel + ".tmp", ziel)
+        for f in sorted(x for x in os.listdir(SICHERUNG) if re.fullmatch(r"tikko-\d{4}-\d\d-\d\d\.db", x))[:-14]:
+            os.remove(os.path.join(SICHERUNG, f))
+
+    def paket(self):
+        tmp = os.path.join(SICHERUNG, f"export-{secrets.token_hex(4)}.db")
+        try:
+            self.kopie(tmp)
+            c = sqlite3.connect(tmp)
+            c.execute("DELETE FROM sitzung")
+            c.commit()
+            c.close()
+            b = io.BytesIO()
+            with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+                z.write(tmp, "tikko.db")
+                for f in sorted(os.listdir(FOTOS)):
+                    z.write(os.path.join(FOTOS, f), "fotos/" + f, zipfile.ZIP_STORED)
+            return b.getvalue()
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+
+
+APP = None
+OHNE_REV = {"gesehen"}
+
+
+def aktion(name, ich, d):
+    a = APP
+    return {"ticket": a.ticket_speichern, "tun": a.handeln, "person": a.person_speichern, "person-weg": a.person_weg, "belohnung": a.belohnung_speichern, "belohnung-weg": a.belohnung_weg,
+            "einloesen": a.einloesen, "entscheiden": a.entscheiden, "wdh": a.wdh_speichern, "wdh-weg": a.wdh_weg, "einstellungen": a.einstellungen, "update": a.update,
+            "gesehen": lambda i, _: a.gesehen(i)}.get(name)
+
+
+def tx(f, rev=True):
+    """Führt f als eine Datenbank-Transaktion aus: ganz oder gar nicht."""
+    with SPERRE:
+        APP.db.execute("BEGIN IMMEDIATE")
+        try:
+            r = f()
+            if rev:
+                APP.setze("rev", APP.einst("rev", 0) + 1)
+            APP.db.execute("COMMIT")
+            return r
+        except BaseException:
+            APP.db.execute("ROLLBACK")
+            raise
+
+
+class Anfrage(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "Tikko"
+    sys_version = ""
+    timeout = 30
+
+    def log_message(self, *a):
+        pass
+
+    def aus(self, code, daten, typ="application/json; charset=utf-8", kopf=()):
+        if not isinstance(daten, bytes):
+            daten = json.dumps(daten, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(daten)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'")
+        kopf = dict(kopf)
+        kopf.setdefault("Cache-Control", "no-store")
+        for k, v in kopf.items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(daten)
+
+    def token(self):
+        try:
+            c = SimpleCookie(self.headers.get("Cookie", ""))
+            return c["tikko"].value if "tikko" in c else None
+        except Exception:
+            return None
+
+    def ich(self):
+        with SPERRE:
+            return APP.person_zu(self.token())
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        self.sicher(self.holen)
+
+    def do_POST(self):
+        self.sicher(self.senden)
+
+    def sicher(self, f):
+        try:
+            f()
+        except Fehler as e:
+            self.aus(e.code, {"fehler": str(e)})
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True
+        except Exception as e:
+            print("Fehler:", type(e).__name__, e, file=sys.stderr, flush=True)
+            import traceback
+            traceback.print_exc()
+            self.close_connection = True
+            try:
+                self.aus(500, {"fehler": "Da ist etwas schiefgegangen. Bitte noch einmal versuchen."})
+            except OSError:
+                pass
+
+    def holen(self):
+        u = urlsplit(self.path)
+        p, q = u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
+        if p == "/api/gesund":
+            return self.aus(200, {"ok": True, "version": VERSION})
+        if p.startswith("/api/") or p.startswith("/foto/"):
+            ich = self.ich()
+            if p == "/api/zustand":
+                with SPERRE:
+                    if not ich:
+                        return self.aus(200, APP.oeffentlich())
+                    if q.get("rev") == APP.stand():
+                        return self.aus(200, {"gleich": True})
+                    return self.aus(200, APP.zustand(ich))
+            if not ich:
+                raise Fehler("Bitte anmelden.", 401)
+            if p == "/api/verlauf":
+                with SPERRE:
+                    return self.aus(200, APP.verlauf(int(q["id"]) if q.get("id", "").isdigit() else 0))
+            if p == "/api/archiv":
+                with SPERRE:
+                    return self.aus(200, APP.archiv(q.get("q", "")))
+            if p == "/api/sicherung":
+                APP.nur_gross(ich)
+                with SPERRE:
+                    b = APP.paket()
+                return self.aus(200, b, "application/zip", {"Content-Disposition": f'attachment; filename="tikko-{heute().isoformat()}.zip"'})
+            if p.startswith("/foto/"):
+                n = p[6:]
+                if re.fullmatch(r"\d+-[0-9a-f]{16}\.(jpg|png|webp)", n) and os.path.isfile(os.path.join(FOTOS, n)):
+                    with open(os.path.join(FOTOS, n), "rb") as f:
+                        return self.aus(200, f.read(), mimetypes.guess_type(n)[0] or "image/webp", {"Cache-Control": "private, max-age=31536000, immutable"})
+            raise Fehler("Nicht gefunden.", 404)
+        if p == "/":
+            p = "/index.html"
+        voll = os.path.realpath(os.path.join(WEB, p.lstrip("/")))
+        if "\0" in p or not voll.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(voll):
+            return self.aus(404, "Nicht gefunden".encode(), "text/plain; charset=utf-8")
+        with open(voll, "rb") as f:
+            b = f.read()
+        typ = {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "html": "text/html; charset=utf-8", "webp": "image/webp", "woff2": "font/woff2",
+               "webmanifest": "application/manifest+json", "png": "image/png"}.get(voll.rsplit(".", 1)[-1], "application/octet-stream")
+        fest = p.startswith(("/img/", "/fonts/"))
+        self.aus(200, b, typ, {"Cache-Control": "public, max-age=604800" if fest else "no-cache"})
+
+    def koerper(self, hoechst):
+        try:
+            n = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            n = -1
+        if n < 0 or n > hoechst:
+            self.close_connection = True
+            raise Fehler("Die Datei ist zu groß." if n > 0 else "Ungültige Anfrage.", 413 if n > 0 else 400)
+        return self.rfile.read(n)
+
+    def senden(self):
+        u = urlsplit(self.path)
+        roh = self.koerper(12 * 1024 * 1024 if u.path == "/api/foto" else 256 * 1024)
+        # Eigener Kopf: fremde Webseiten können ihn ohne Freigabe nicht mitschicken.
+        if self.headers.get("X-Tikko") != "1":
+            raise Fehler("Ungültige Anfrage.", 400)
+        ich = self.ich()
+        if u.path == "/api/foto":
+            if not ich:
+                raise Fehler("Bitte anmelden.", 401)
+            i = parse_qs(u.query).get("id", [""])[0]
+            tx(lambda: APP.foto(ich, int(i) if i.isdigit() else 0, roh))
+            return self.aus(200, {"ok": True})
+        try:
+            d = json.loads(roh or b"{}")
+        except (ValueError, UnicodeDecodeError):
+            raise Fehler("Ungültige Anfrage.")
+        if not isinstance(d, dict):
+            raise Fehler("Ungültige Anfrage.")
+        name = u.path[5:] if u.path.startswith("/api/") else ""
+        if name in ("einrichten", "anmelden"):
+            tok = tx(lambda: (APP.einrichten if name == "einrichten" else APP.anmelden)(d), name == "einrichten")
+            return self.aus(200, {"ok": True}, kopf={"Set-Cookie": f"tikko={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SITZUNG_TAGE * 86400}"})
+        if name == "abmelden":
+            tx(lambda: APP.db.execute("DELETE FROM sitzung WHERE hash=?", (hashlib.sha256((self.token() or "").encode()).hexdigest(),)) and None, False)
+            return self.aus(200, {"ok": True}, kopf={"Set-Cookie": "tikko=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"})
+        if not ich:
+            raise Fehler("Bitte anmelden.", 401)
+        f = aktion(name, ich, d)
+        if not f:
+            raise Fehler("Nicht gefunden.", 404)
+        r = tx(lambda: f(ich, d), name not in OHNE_REV) or {}
+        self.aus(200, {"ok": True, **r})
+
+
+def takt():
+    """Jede Minute: fällige Wiederholungen anlegen, einmal am Tag sichern."""
+    while True:
+        try:
+            with SPERRE:
+                if APP.wert("SELECT COUNT(*) FROM wdh WHERE naechst<=?", heute().isoformat()):
+                    tx(APP.faellige)
+                APP.sichern()
+        except Exception as e:
+            print("Takt:", type(e).__name__, e, file=sys.stderr, flush=True)
+        time.sleep(60)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
+
+
+def main():
+    global APP
+    os.umask(0o077)
+    APP = Tikko()
+    threading.Thread(target=takt, daemon=True).start()
+    port = int(os.environ.get("TIKKO_PORT", "8080"))
+    try:
+        s = Server(("", port), Anfrage)
+    except PermissionError:
+        print(f"Port {port} nicht erlaubt, nehme 8080.", file=sys.stderr, flush=True)
+        s = Server(("", 8080), Anfrage)
+    print(f"Tikko {VERSION} läuft auf Port {s.server_address[1]}", flush=True)
+    s.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

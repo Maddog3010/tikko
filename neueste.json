@@ -1,0 +1,11 @@
+{
+  "produkt": "tikko",
+  "format": 1,
+  "version": "1.1.1",
+  "groesse": 1739323,
+  "sha256": "5abbb8b33c592eeb0eccf56ffdf2e89316af60d49a6330570fbed034a6c089b6",
+  "neu": [
+    "Tikko hält sich jetzt selbst aktuell: Es sucht jede Nacht nach einer neuen Version und spielt sie ein.",
+    "Updates lassen sich in den Einstellungen auch von Hand suchen und einspielen."
+  ]
+}

@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "pveam $*" >> /tmp/pve/log
+case "$1" in available) printf 'system  debian-12-standard_12.7-1_amd64.tar.zst\nsystem  debian-13-standard_13.1-1_amd64.tar.zst\nsystem  debian-13-standard_13.1-2_amd64.tar.zst\nsystem ubuntu\n';; list) echo "NAME SIZE";; esac

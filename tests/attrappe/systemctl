@@ -1,0 +1,4 @@
+#!/bin/bash
+echo "systemctl $*" >> /tmp/pve/log
+st(){ [ -f /tmp/pve/pid ] && kill $(cat /tmp/pve/pid) 2>/dev/null; rm -f /tmp/pve/pid; sleep .3; }
+case "$1" in stop) st;; start|restart) st; cd /; setsid setpriv --reuid=tikko --regid=tikko --clear-groups --inh-caps=+net_bind_service --ambient-caps=+net_bind_service env TIKKO_DATEN=/var/lib/tikko TIKKO_PORT=80 TIKKO_LAUF=/run/tikko TIKKO_LAUF=/run/tikko TIKKO_LAUF=/run/tikko PYTHONDONTWRITEBYTECODE=1 python3 /opt/tikko/app/server.py >/tmp/pve/srv.log 2>&1 & echo $! > /tmp/pve/pid;; esac

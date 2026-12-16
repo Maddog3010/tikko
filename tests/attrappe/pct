@@ -1,0 +1,9 @@
+#!/bin/bash
+echo "pct $*" >> /tmp/pve/log; S=/tmp/pve/ct
+case "$1" in
+ list) [ -f $S ] && printf 'VMID Status Lock Name\n%s running tikko\n' "$(cat $S)" || true;;
+ config) echo "hostname: tikko"; echo "tags: alt;tikko";;
+ status) [ -f $S ] && [ "$(cat $S)" = "$2" ] && echo "status: running" || { echo "gibt es nicht" >&2; exit 2; };;
+ create) echo "$2" > $S;; start) :;;
+ push) cp "$3" "$4";; exec) shift 3; [ "$1" = hostname ] && echo "fd00::1 192.168.2.77 " || "$@";;
+esac

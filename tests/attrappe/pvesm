@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "Name Type Status Total Used Available %"; [ "$3" = rootdir ] && { echo "kaputt dir inactive 1 1 1 1%"; echo "local-lvm lvmthin active 1 1 1 1%"; } || echo "local dir active 1 1 1 1%"

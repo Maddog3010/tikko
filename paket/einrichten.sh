@@ -30,7 +30,7 @@ if [ -f "$DATEN/tikko.db" ]; then
   als_tikko 'rm -rf vor-update; mkdir vor-update; cp -p tikko.db* vor-update/'
 fi
 rm -rf "$ZIEL/neu"; mkdir "$ZIEL/neu"
-cp -R "$QUELLE/server.py" "$QUELLE/aktualisieren.py" "$QUELLE/web" "$QUELLE/LIZENZEN.txt" "$ZIEL/neu/"
+cp -R "$QUELLE/server.py" "$QUELLE/nachrichten.py" "$QUELLE/aktualisieren.py" "$QUELLE/web" "$QUELLE/LIZENZEN.txt" "$ZIEL/neu/"
 chown -R root:root "$ZIEL/neu"; chmod -R u=rwX,go=rX "$ZIEL" 
 rm -rf "$ZIEL/alt"
 if [ -d "$ZIEL/app" ]; then mv "$ZIEL/app" "$ZIEL/alt"; fi

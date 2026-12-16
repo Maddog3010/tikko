@@ -1,11 +1,13 @@
 {
   "produkt": "tikko",
   "format": 1,
-  "version": "1.1.1",
-  "groesse": 1739323,
-  "sha256": "5abbb8b33c592eeb0eccf56ffdf2e89316af60d49a6330570fbed034a6c089b6",
+  "version": "2.0.0",
+  "groesse": 1757135,
+  "sha256": "c820d63ddc1a47e8855b54eb5c8148536291fd5d5fa60ce96a2cc8baa462702b",
   "neu": [
-    "Tikko hält sich jetzt selbst aktuell: Es sucht jede Nacht nach einer neuen Version und spielt sie ein.",
-    "Updates lassen sich in den Einstellungen auch von Hand suchen und einspielen."
+    "Nachrichten aufs Handy über Home Assistant, mit Knöpfen wie „Nehm ich“ und „Passt so“.",
+    "Ruhezeiten für jeden: Nachts bleibt das Handy still, am Morgen kommt alles gesammelt.",
+    "Urlaub: Wiederkehrende Tickets pausieren, und Fristen warten, bis ihr zurück seid.",
+    "Wandtablet: eine Familienansicht ohne Scrollen, nachts mit Uhr und schlafender Bulldogge."
   ]
 }

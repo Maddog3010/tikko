@@ -1,4 +1,6 @@
 import os,sys,subprocess,tempfile,time,json
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import ha_attrappe as ha; ha.start(8127)
 from playwright.sync_api import sync_playwright
 H=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); d=tempfile.mkdtemp(); P='8123'; U=d+'/u'; LF=d+'/lauf'; os.makedirs(U); os.makedirs(LF)
 def stand(**k): json.dump(k,open(U+'/status.json','w'))
@@ -58,6 +60,26 @@ try:
     stand(auto=False,zustand='fehler',meldung='GitHub ist nicht erreichbar.'); a.wait_for_selector('.warn',timeout=9000); assert not a.is_checked('[data-f="u.auto"]')
     t.click('.side [data-s=mehr]'); t.wait_for_timeout(300); assert not t.locator('text=Jetzt suchen').count(); assert t.evaluate("fetch('/api/update',{method:'POST',headers:{'X-Tikko':'1'},body:'{\"tun\":\"suchen\"}'}).then(r=>r.status)")==403
     a.click('.side [data-s=board]'); a.click('text=Ganzes Archiv'); a.wait_for_selector('.dlg .li'); a.click('.dlg .li'); a.wait_for_selector('.weg'); bild(a,'archiv')
+    # Version 2: Home Assistant, Ruhezeit, Urlaub, Wandtablet
+    a.keyboard.press('Escape'); a.keyboard.press('Escape'); a.click('.side [data-s=mehr]'); a.click('text=Mit Home Assistant verbinden'); a.fill('[data-f="f.url"]','http://127.0.0.1:8127'); a.fill('[data-f="f.token"]','falsch'); a.click('.dlgf .rot'); a.wait_for_selector('.dlg .warn'); bild(a,'ha'); a.fill('[data-f="f.token"]','geheim'); a.click('.dlgf .rot'); a.wait_for_selector('text=Jetzt jeder Person')
+    a.click('.habox .li:has-text("Papa")'); a.wait_for_selector('option[value=mobile_app_iphone_papa]',state='attached'); a.select_option('select','mobile_app_iphone_papa'); a.locator('select').scroll_into_view_if_needed(); bild(a,'person-handy'); a.click('.dlgf .rot'); a.wait_for_selector('.habox .li:has-text("Iphone papa, Ruhe 22:00 bis 06:30")'); a.click('.habox .li:has-text("Papa")'); a.click('text=Testnachricht schicken'); a.wait_for_selector('text=Schau aufs Handy'); assert ha.POST; a.keyboard.press('Escape')
+    a.click('text=Urlaub eintragen'); a.click('.dlgf .rot'); a.wait_for_selector('text=Schöne Zeit'); a.locator('.habox').scroll_into_view_if_needed(); bild(a,'einstellungen2'); a.click('.side [data-s=wdh]'); a.wait_for_selector('.pause'); bild(a,'wdh-urlaub'); a.click('.side [data-s=start]'); a.wait_for_selector('.urlb'); bild(a,'start-urlaub')
+    lid=a.evaluate("(async()=>(await (await fetch('/api/zustand')).json()).tickets[0].id)()"); a.goto(B+f'/?t={lid}'); a.wait_for_selector('.dlg.ticket'); a.keyboard.press('Escape')
+    for titel,wer in (('Weihnachtsbaum holen','Papa'),('Geschenke einpacken','Mama'),('Plätzchen backen','Lena'),('Regal anbringen','Papa')): a.click('.top .neu'); a.click('.tiles [data-v=anderes]'); a.fill('[data-f="f.titel"]',titel); a.click(f'.werw button:has-text("{wer}")'); a.click('.dlgf .rot'); a.wait_for_selector('.dlg',state='detached')
+    w.click('.side [data-s=mehr]'); w.click('text=Dieses Gerät als Wandtablet'); w.click('text=Umschalten'); w.wait_for_selector('.wandw'); bild(w,'wand')
+    for gr in ((1280,800),(1280,736),(960,600),(1920,1200),(800,1280)):
+        w.set_viewport_size({'width':gr[0],'height':gr[1]}); w.wait_for_timeout(350); x=w.evaluate("()=>({h:document.documentElement.scrollHeight<=innerHeight,b:document.documentElement.scrollWidth<=innerWidth,s:[...document.querySelectorAll('.wsp')].filter(e=>e.scrollHeight>e.clientHeight+1).length,f:document.querySelector('footer').getBoundingClientRect().bottom<=innerHeight})"); print(gr,x); w.screenshot(path=f'{O}/wand-{gr[0]}.png')
+    w.set_viewport_size({'width':1280,'height':800}); w.wait_for_timeout(300)
+    w.click('.wfrei >> nth=0'); w.wait_for_selector('.gesichter'); bild(w,'wand-wer'); w.click('.dlg .gesichter button:has-text("Lena")'); w.wait_for_selector('text=Gehört jetzt Lena'); w.click('.wsp:has-text("Lena") .li >> nth=0'); w.click('.dlgf button:has-text("Schon fertig")'); w.wait_for_selector('.li:has-text("Passt es so?")'); w.click('.li:has-text("Passt es so?")'); w.click('.dlg .gesichter button:has-text("Mama")'); 
+    for x in '1111': w.click(f'.pinbox [data-v="{x}"]')
+    w.click('.pinbox .ok'); w.wait_for_selector('.pinbox .fehler:has-text("stimmt nicht")'); bild(w,'wand-pin')
+    for x in '5678': w.click(f'.pinbox [data-v="{x}"]')
+    w.click('.pinbox .ok'); w.wait_for_selector('.abr'); w.wait_for_selector('.abr',state='detached',timeout=8000)
+    w.click('.wandw .neu, .wandw [data-a=wneu]'); w.click('.werw button:has-text("Tim")'); w.click('.tiles [data-v=kaputt]'); w.fill('[data-f="f.titel"]','Licht im Keller'); bild(w,'wand-neu'); w.click('.dlgf .rot'); w.wait_for_selector('.wfrei:has-text("Licht im Keller")')
+    w.evaluate("fetch('/api/zustand')"); a.evaluate("fetch('/api/einstellungen',{method:'POST',headers:{'X-Tikko':'1'},body:JSON.stringify({ruhebild:{von:'00:00',bis:'23:59'}})})"); w.wait_for_timeout(5000); w.clock.install(); w.reload(); w.wait_for_selector('.wandw'); w.clock.fast_forward(62000); w.wait_for_selector('.ruhe'); w.screenshot(path=f'{O}/ruhe.png'); w.click('.ruhe'); w.wait_for_selector('.wandw')
+    w.click('.wlogo'); w.click('.dlg .gesichter button:has-text("Mama")')
+    for x in '5678': w.click(f'.pinbox [data-v="{x}"]')
+    w.click('.pinbox .ok'); w.wait_for_selector('.huelle')
     b.close()
 finally: srv.terminate()
 print('Konsole:',fehler)

@@ -55,7 +55,8 @@ async function tu(name, daten = {}) {
   catch (e) { toast(e.message, true); return null; }
   finally { beschaeftigt = false; }
 }
-let ladeNr = 0;
+let ladeNr = 0, startTicket = +new URLSearchParams(location.search).get('t') || null;
+if (location.search) history.replaceState(null, '', '/');
 async function lade(ganz) {
   const n = ++ladeNr;
   try {
@@ -65,9 +66,10 @@ async function lade(ganz) {
     if (z.gleich) return;
     const vorher = S; S = z;
     if (vorher?.version && vorher.version !== z.version) return location.reload();
-    if (!S.ich) { M = []; if (!S.einrichten && !vorher?.anmelden) L = { wer: null, pin: '', fehler: '' }; }
+    if (!S.ich && !S.tablet) { M = []; if (!S.einrichten && !vorher?.anmelden) L = { wer: null, pin: '', fehler: '' }; }
     if (S.ich) { const w = merke.les('version'); if (w && w !== S.version && gross()) toast(`Tikko wurde auf ${S.version} aktualisiert.`); merke.setz('version', S.version); }
     zeichne(); neues();
+    if (S.ich && startTicket) { const t = startTicket; startTicket = null; if (ticket(t)) zeigTicket(t); }
   } catch (e) { if (n === ladeNr) { document.body.classList.add('weg'); if (!S) $('#app').innerHTML = `<div class="mitte">${hund('schlaf', 170)}<h1>Keine Verbindung</h1><p>${esc(e.message)}</p><button class="btn rot" data-a="neu-laden">Noch einmal versuchen</button></div>`; } }
 }
 let toastUhr;
@@ -77,7 +79,7 @@ function toast(t, schlecht) { const x = $('#toast'); x.innerHTML = `<div class="
 const ich = () => S.personen.find(p => p.id === S.ich);
 const person = id => S.personen.find(p => p.id === id);
 const leute = () => S.personen.filter(p => p.aktiv);
-const gross = () => ich().rolle === 'eltern';
+const gross = () => ich()?.rolle === 'eltern';
 const ticket = id => S.tickets.find(t => t.id === id);
 const tagObj = s => new Date(s + 'T12:00:00');
 const tageBis = s => Math.round((tagObj(s) - tagObj(S.heute)) / 864e5);
@@ -89,7 +91,7 @@ function frist(t) {
   const n = tageBis(t.bis);
   return n < -1 ? `${-n} Tage drüber` : n === -1 ? 'seit gestern' : n === 0 ? 'heute' : n === 1 ? 'morgen' : kurz(t.bis);
 }
-const heiss = t => t.status !== 'fertig' && t.status !== 'pruefen' && (t.eilig === 2 || (t.bis && tageBis(t.bis) < 0));
+const heiss = t => t.status !== 'fertig' && t.status !== 'pruefen' && (t.eilig === 2 || (!S.urlaub_jetzt && t.bis && tageBis(t.bis) < 0));
 const rang = t => (t.eilig === 2 ? -1000 : 0) + (t.bis ? tageBis(t.bis) : 400) + (t.status === 'arbeit' ? -1 : 0) - t.eilig * 5;
 const meine = () => S.tickets.filter(t => t.wer === S.ich && ['angenommen', 'arbeit'].includes(t.status)).sort((a, b) => rang(a) - rang(b));
 const freie = () => S.tickets.filter(t => t.status === 'neu' && (gross() || !t.nur_gross)).sort((a, b) => rang(a) - rang(b));
@@ -124,10 +126,11 @@ const NAV = [['start', 'home', 'Start'], ['board', 'layout-kanban', 'Board'], ['
 const kopf = (h, s, rechts = '') => `<header class="top"><div><h1>${h}</h1><p>${s}</p></div><div class="tr">${rechts}${btn('neu', ic('plus', 18, 2.6) + '<span>Neues Ticket</span>', 'rot neu')}</div></header>`;
 
 function zeichne() {
-  document.body.classList.toggle('hell', S.ich ? ich().thema === 'hell' : false);
+  document.body.classList.toggle('hell', S.ich ? ich().thema === 'hell' : false); document.body.classList.toggle('wand', !!S.tablet);
   document.querySelector('meta[name=theme-color]').content = document.body.classList.contains('hell') ? '#E9EBEF' : '#0E0F12';
   const fokus = fokusMerken();
   if (S.einrichten) $('#app').innerHTML = einrichtung();
+  else if (S.tablet) $('#app').innerHTML = W.schlaf ? wandRuhe() : wand();
   else if (!S.ich) $('#app').innerHTML = anmeldung();
   else {
     const z = zuPruefen().length + (gross() ? S.einloesungen.filter(e => e.status === 'offen').length : 0);
@@ -139,8 +142,8 @@ ${NAV.map(([s, i, n]) => `<button type="button" class="${A.seite === s ? 'on' : 
     if (ro) document.querySelector('.cols')?.scrollTo(ro, 0);
   }
   // Formulare hängen nicht am Server-Stand: nicht neu zeichnen, während jemand tippt.
-  if (!M.length || !S.ich || ['ticket', 'archiv'].includes(M.at(-1).typ)) zeichneModal(false);
-  if (!M.length || ['ticket', 'archiv'].includes(M.at(-1)?.typ)) fokusSetzen(fokus);
+  if (!M.length || !(S.ich || S.tablet) || ['ticket', 'archiv', 'wticket'].includes(M.at(-1).typ)) zeichneModal(false);
+  if (!M.length || ['ticket', 'archiv', 'wticket'].includes(M.at(-1)?.typ)) fokusSetzen(fokus);
 }
 function fokusMerken() { const e = document.activeElement; if (!e?.dataset?.f && !e?.dataset?.a) return null; let s = null; try { s = [e.selectionStart, e.selectionEnd]; } catch { /* kein Textfeld */ } return { f: e.dataset.f, a: e.dataset.a, id: e.dataset.id, v: e.dataset.v, s }; }
 function fokusSetzen(x) {
@@ -176,16 +179,17 @@ const zielBox = () => { const z = S.ziel, da = z.n >= z.anzahl; return abschnitt
 const ringe = () => abschnitt(`Diese Woche geschafft: ${leute().reduce((a, p) => a + p.woche, 0)}`, `<div class="ringe">${leute().map(p => `<div>${ring(p, 70)}<b>${esc(p.name)}</b><small>${p.offen ? `${p.woche} von ${p.woche + p.offen}` : p.woche ? 'alles fertig' : 'nichts offen'}</small></div>`).join('')}</div>`);
 const demnaechst = () => { const l = S.tickets.filter(t => t.bis && t.wer !== S.ich && ['neu', 'angenommen', 'arbeit'].includes(t.status) && tageBis(t.bis) <= 14).sort((a, b) => a.bis < b.bis ? -1 : 1).slice(0, 4); return l.length ? abschnitt('Demnächst bei den anderen', l.map(t => zeile(t, av(person(t.wer), 28))).join('')) : ''; };
 
+const urlaubBox = () => { const u = S.urlaub; if (!u) return ''; const n = tageBis(u.von); return `<section class="pn urlb">${em('1f3d6-fe0f', 58)}<div><b>${S.urlaub_jetzt ? 'Schönen Urlaub!' : n === 1 ? 'Morgen geht’s los!' : `Noch ${n} Tage bis zum Urlaub`}</b><small>${esc(kurz(u.von))} bis ${esc(kurz(u.bis))}${S.urlaub_jetzt ? '. Wiederkehrende Tickets pausieren.' : ''}</small></div></section>`; };
 function start() {
   const m = meine(), rest = m.slice(1), b = m.filter(heiss).length;
   const s = !m.length ? 'Für dich ist gerade nichts offen.' : b ? `${b === 1 ? 'Ein Ticket ist' : b + ' Tickets sind'} dringend${m.length > b ? `, ${m.length - b === 1 ? 'ein weiteres hat' : m.length - b + ' weitere haben'} Zeit` : ''}.` : `${m.length === 1 ? 'Ein Ticket wartet' : m.length + ' Tickets warten'} auf dich.`;
-  return kopf(`${gruss()}, ${esc(ich().name)}`, s) + `<div class="g"><div class="sp">${held()}${pruefBox()}${freiBox(6)}${rest.length ? abschnitt('Deine weiteren Tickets', `<div class="zweisp">${rest.map(t => zeile(t)).join('')}</div>`) : ''}</div><div class="sp">${hundKarte()}${antraege()}${ringe()}${zielBox()}${demnaechst()}</div></div>`;
+  return kopf(`${gruss()}, ${esc(ich().name)}`, s) + `<div class="g"><div class="sp">${held()}${pruefBox()}${freiBox(6)}${rest.length ? abschnitt('Deine weiteren Tickets', `<div class="zweisp">${rest.map(t => zeile(t)).join('')}</div>`) : ''}</div><div class="sp">${hundKarte()}${urlaubBox()}${antraege()}${ringe()}${zielBox()}${demnaechst()}</div></div>`;
 }
 function startKind() {
   const p = ich(), m = meine(), ziel = S.belohnungen.find(b => b.preis > p.knochen), letzte = S.belohnungen.filter(b => b.preis <= p.knochen).pop();
   return kopf(`${gruss()}, ${esc(p.name)}`, m.length ? `${m.length === 1 ? 'Ein Ticket wartet' : m.length + ' Tickets warten'} auf dich.` : 'Such dir ein Ticket aus!') + `<div class="g"><div class="sp">
 <button type="button" class="knheld" data-a="seite" data-s="preise">${em('1f9b4', 104)}<span><b>${p.knochen}</b><span>Knochen</span></span><span class="knz">${ziel ? `Noch ${ziel.preis - p.knochen} bis: ${esc(ziel.titel)}${balken(p.knochen / ziel.preis, '#fff')}` : letzte ? 'Du kannst dir jede Belohnung holen!' : ''}</span></button>
-${held()}${m.length > 1 ? abschnitt('Deine Tickets', `<div class="zweisp">${m.slice(1).map(t => zeile(t, t.knochen ? kn('+' + t.knochen, 17) : undefined)).join('')}</div>`) : ''}${freiBox(6)}${pruefBox()}</div><div class="sp">${hundKarte()}${zielBox()}${ringe()}</div></div>`;
+${held()}${m.length > 1 ? abschnitt('Deine Tickets', `<div class="zweisp">${m.slice(1).map(t => zeile(t, t.knochen ? kn('+' + t.knochen, 17) : undefined)).join('')}</div>`) : ''}${freiBox(6)}${pruefBox()}</div><div class="sp">${hundKarte()}${urlaubBox()}${zielBox()}${ringe()}</div></div>`;
 }
 
 const passt = t => (!A.person || t.wer === A.person) && (!A.suche || (t.titel + ' ' + t.text + ' ' + t.raum).toLowerCase().includes(A.suche.toLowerCase()));
@@ -205,9 +209,9 @@ function wdhSeite() {
   const w4 = [0, 1, 2, 3].map(i => { const d = new Date(mo); d.setDate(d.getDate() + 7 * i); return d; });
   const reihe = w => {
     const z = [[], [], [], []]; let d = tagObj(w.naechst), i = w.dran, n = 0;
-    while (n++ < 60) { const k = Math.floor((d - mo) / 6048e5 + 1e-6); if (k > 3) break; if (k >= 0) z[k].push(w.leute.length ? person(w.leute[i % w.leute.length]) : null); i++; d = weiter(d, w); }
+    while (n++ < 60) { const k = Math.floor((d - mo) / 6048e5 + 1e-6); if (k > 3) break; const u = S.urlaub, frei = u && iso(d) >= u.von && iso(d) <= u.bis; if (k >= 0) z[k].push(frei ? { pause: 1 } : w.leute.length ? person(w.leute[i % w.leute.length]) : null); if (!frei) i++; d = weiter(d, w); }
     for (const t of S.tickets.filter(t => t.wdh === w.id && t.bis)) { const k = Math.floor((tagObj(t.bis) - mo) / 6048e5 + 1e-6); if (k >= 0 && k < 4) z[k].unshift({ ...(person(t.wer) || { name: 'frei' }), ok: t.status === 'fertig' }); }
-    return `<button type="button" class="rr" data-a="wdh" data-id="${w.id}" ${gross() ? '' : 'disabled'}><span class="r0">${em(w.bild, 44)}<span><b>${esc(w.titel)}</b><small>${regel(w)}, wieder ${esc(frist({ bis: w.naechst }))}</small></span></span>${z.map(l => `<span class="ce">${l.slice(0, 2).map(p => `<span class="${p?.ok ? 'cok' : ''}">${av(p?.bild ? p : null, 34)}${p?.ok ? ic('check', 14, 4) : ''}</span>`).join('')}${l.length > 2 ? `<small>+${l.length - 2}</small>` : ''}</span>`).join('')}</button>`;
+    return `<button type="button" class="rr" data-a="wdh" data-id="${w.id}" ${gross() ? '' : 'disabled'}><span class="r0">${em(w.bild, 44)}<span><b>${esc(w.titel)}</b><small>${regel(w)}, wieder ${esc(frist({ bis: w.naechst }))}</small></span></span>${z.map(l => `<span class="ce">${l.slice(0, 2).map(p => p?.pause ? '<small class="pause">Pause</small>' : `<span class="${p?.ok ? 'cok' : ''}">${av(p?.bild ? p : null, 34)}${p?.ok ? ic('check', 14, 4) : ''}</span>`).join('')}${l.length > 2 ? `<small>+${l.length - 2}</small>` : ''}</span>`).join('')}</button>`;
   };
   return kopf('Kommt immer wieder', 'Tikko legt diese Tickets von selbst an und wechselt durch.', gross() ? btn('wdh', ic('repeat', 18) + '<span>Neu einrichten</span>', 'rand2') : '') +
     (S.wdh.length ? `<section class="pn tafel"><div class="rh"><span></span>${w4.map((d, i) => `<span><b>KW ${kw(d)}</b>${i ? 'ab ' + d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) : 'diese Woche'}</span>`).join('')}</div>${S.wdh.map(reihe).join('')}</section>`
@@ -230,6 +234,16 @@ function preise() {
 }
 
 /* Einstellungen */
+function haBox() {
+  if (!gross()) return '';
+  const h = S.ha, mit = leute().filter(p => p.dienst);
+  return abschnitt('Nachrichten aufs Handy', !h ? `<p class="text">Tikko schickt Nachrichten über die Home-Assistant-App. Dafür einmal verbinden, eine Automation brauchst du nicht.</p>${btn('ha', 'Mit Home Assistant verbinden', 'rot breit')}`
+    : `<div class="rq"><i class="lampe ${h.ok === false ? 'aus' : 'an'}"></i><div><b>${h.ok === false ? 'Es klemmt gerade' : 'Verbunden'}</b><small>${esc(h.ok === false ? h.text : h.url)}${h.ok !== false && h.strom === false ? '. Knöpfe in Nachrichten gehen gerade nicht: Der Zugangsschlüssel muss von einem Administrator sein.' : ''}</small></div>${btn('ha', 'Ändern', 'rand2')}</div>
+${leute().map(p => `<button type="button" class="li" style="--c:${esc(p.farbe)}" data-a="person" data-id="${p.id}">${av(p, 36)}<span class="lit"><b>${esc(p.name)}</b><small>${p.dienst ? esc(geraet(p.dienst)) + (p.ruhe_von && p.ruhe_von !== p.ruhe_bis ? `, Ruhe ${p.ruhe_von} bis ${p.ruhe_bis}` : '') : 'bekommt keine Nachrichten'}</small></span>${ic('pencil', 18)}</button>`).join('')}${mit.length ? '' : '<p class="warn">Tippe auf eine Person und wähle ihr Handy aus.</p>'}`, 'habox');
+}
+const geraet = d => { const t = d.replace(/^mobile_app_/, '').replaceAll('_', ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+const urlaubEin = () => gross() ? abschnitt('Urlaub', S.urlaub ? `<div class="rq">${em('1f3d6-fe0f', 46)}<div><b>${esc(kurz(S.urlaub.von))} bis ${esc(kurz(S.urlaub.bis))}</b><small>Wiederkehrende Tickets pausieren, Fristen warten.</small></div></div><div class="zwei">${btn('urlaub', 'Ändern', 'rand2')}${btn('urlaub-weg', 'Absagen', 'rand2')}</div>` : `<p class="text">Solange ihr weg seid, pausieren wiederkehrende Tickets, und nichts wird überfällig.</p>${btn('urlaub', 'Urlaub eintragen', 'rand2 breit')}`) : '';
+const tabletBox = () => gross() ? abschnitt('Wandtablet', `<p class="text">Zeigt die ganze Familie auf einen Blick, ohne Anmeldung. Öffne Tikko am Tablet, melde dich dort an und tippe hier:</p>${btn('tablet', 'Dieses Gerät als Wandtablet nutzen', 'rand2 breit')}<div class="feld" style="margin:16px 0 0"><span class="fn">Ruhebild</span><div class="oft"><input type="time" data-f="r.von" value="${esc(S.ruhebild.von)}" aria-label="Ruhebild ab"><span>bis</span><input type="time" data-f="r.bis" value="${esc(S.ruhebild.bis)}" aria-label="Ruhebild bis"></div><small>In dieser Zeit zeigt das Tablet nach einer Minute nur Uhr und Bulldogge.</small></div>${S.tablets ? btn('tablets-weg', `${mz(S.tablets, 'Wandtablet', 'Wandtablets')} abmelden`, 'leise') : ''}`) : '';
 function updateBox() {
   const u = S.update; if (!gross() || !u) return '';
   const l = u.wartet || ['sucht', 'laeuft'].includes(u.zustand), wann = u.geprueft ? `${frist({ status: 'fertig', fertig: u.geprueft })}, ${new Date(u.geprueft * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : 'noch nie';
@@ -241,9 +255,37 @@ function updateBox() {
 function mehr() {
   const p = ich();
   return kopf('Einstellungen', gross() ? 'Profil, Familie und Haus.' : 'Dein Profil.') + `<div class="g gleich"><div class="sp">${abschnitt('Dein Profil', `<div class="rq">${av(p, 64)}<div><b class="gr">${esc(p.name)}</b><small>${p.rolle === 'eltern' ? 'Elternteil' : 'Kind'}</small></div>${btn('person', 'Bearbeiten', 'rand2', `data-id="${p.id}"`)}</div><div class="seg">${[['dunkel', 'moon', 'Dunkel'], ['hell', 'sun', 'Hell']].map(([v, i, n]) => `<button type="button" class="${p.thema === v ? 'on' : ''}" data-a="thema" data-v="${v}">${ic(i, 17)} ${n}</button>`).join('')}</div>${btn('abmelden-frage', ic('logout', 18) + ' Person wechseln', 'rand2 breit')}`)}
-${abschnitt('Tikko als App', '<p class="text"><b>iPhone und iPad:</b> in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p><p class="text"><b>Android:</b> im Browser-Menü „Zum Startbildschirm hinzufügen“.</p>')}</div><div class="sp">${gross() ? abschnitt('Familie', leute().map(x => `<button type="button" class="li" style="--c:${esc(x.farbe)}" data-a="person" data-id="${x.id}">${av(x, 40)}<span class="lit"><b>${esc(x.name)}</b><small>${x.rolle === 'eltern' ? 'Elternteil' : 'Kind'}${x.pin ? '' : ', ohne PIN'}</small></span>${ic('pencil', 18)}</button>`).join('') + btn('person', ic('plus', 17) + ' Person hinzufügen', 'leise')) +
+${haBox()}${urlaubEin()}${tabletBox()}${abschnitt('Tikko als App', '<p class="text"><b>iPhone und iPad:</b> in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p><p class="text"><b>Android:</b> im Browser-Menü „Zum Startbildschirm hinzufügen“.</p>')}</div><div class="sp">${gross() ? abschnitt('Familie', leute().map(x => `<button type="button" class="li" style="--c:${esc(x.farbe)}" data-a="person" data-id="${x.id}">${av(x, 40)}<span class="lit"><b>${esc(x.name)}</b><small>${x.rolle === 'eltern' ? 'Elternteil' : 'Kind'}${x.pin ? '' : ', ohne PIN'}</small></span>${ic('pencil', 18)}</button>`).join('') + btn('person', ic('plus', 17) + ' Person hinzufügen', 'leise')) +
     abschnitt('Räume', `<div class="chips">${S.raeume.map(r => `<span>${esc(r)}<button type="button" data-a="raum-weg" data-v="${esc(r)}" aria-label="${esc(r)} entfernen">${ic('x', 15)}</button></span>`).join('')}</div><form class="zeilef" data-form="raum"><input data-f="raum" maxlength="40" placeholder="Neuer Raum" aria-label="Neuer Raum"><button class="btn rand2">Hinzufügen</button></form>`) +
     abschnitt('Sicherung', `<p class="text">Tikko sichert die Datenbank jede Nacht selbst und behält 14 Tage. Für eine Kopie samt Fotos außerhalb des Servers:</p><a class="btn rand2 breit" href="/api/sicherung" download>${ic('download', 18)} Sicherung herunterladen</a>`) : ''}${updateBox()}<p class="ver">Tikko ${esc(S.version)}, by Maddog3010</p></div></div>`;
+}
+
+/* ---------- Wandtablet ---------- */
+const W = { schlaf: false, zuletzt: Date.now() };
+const uhr = () => new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+function wand() {
+  const l = leute(), hoch = innerHeight, platz = Math.max(1, Math.floor((hoch - 440) / 66)), f = S.tickets.filter(t => t.status === 'neu').sort((a, b) => rang(a) - rang(b)), nf = Math.max(2, Math.floor((innerWidth - 150) / 290));
+  const li = (t, unter) => `<button type="button" class="li ${heiss(t) ? 'ishot' : ''}" style="--c:${esc(person(t.wer)?.farbe || '#8B909B')}" data-a="wticket" data-id="${t.id}">${em(t.bild, 34)}<span class="lit"><b>${esc(t.titel)}</b><small>${esc(unter || frist(t))}</small></span></button>`;
+  const s = l.map(p => { const offen = S.tickets.filter(t => t.wer === p.id && ['angenommen', 'arbeit'].includes(t.status)).sort((a, b) => rang(a) - rang(b)), pr = S.tickets.filter(t => t.status === 'pruefen' && t.wer === p.id), alle = [...offen.map(t => [t]), ...pr.map(t => [t, 'Passt es so?'])], z = alle.length > platz ? alle.slice(0, Math.max(1, platz - 1)) : alle;
+    return `<section class="wsp" style="--c:${esc(p.farbe)}">${p.rolle === 'kind' ? kn(p.knochen, 18) : ''}${ring(p, Math.min(92, hoch * .11))}<h2>${esc(p.name)}</h2><small>${p.woche ? `${p.woche} diese Woche geschafft` : 'diese Woche noch nichts'}</small><div>${z.map(x => li(...x)).join('')}${alle.length > z.length ? `<p class="leer">und ${alle.length - z.length} weitere</p>` : ''}${alle.length ? '' : `<div class="wok">${em('1f3c6', 50)}Alles erledigt</div>`}</div></section>`; }).join('');
+  return `<div class="wandw"><header><b class="wuhr">${uhr()}</b><span class="wdat">${new Date().toLocaleDateString('de-DE', { weekday: 'long' })}<br>${new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</span><button type="button" class="wlogo" data-a="wende" aria-label="Wandtablet beenden"><img src="/img/kopf.webp" alt="" width="58" height="58">${wm(44)}</button><span class="wsum">${hund([...S.tickets].some(heiss) ? 'knurrt' : S.tickets.some(t => t.status !== 'fertig') ? 'wach' : 'froh', 62)}<span><b>${leute().reduce((a, p) => a + p.woche, 0)} geschafft</b>diese Woche</span></span>${btn('wneu', ic('plus', 20, 2.6) + ' Neues Ticket', 'rot gross')}</header>
+<div class="wspn" style="--n:${l.length}">${s}</div><footer><h2>${S.urlaub_jetzt ? 'Schönen<br>Urlaub!' : 'Wer<br>nimmt das?'}</h2>${f.slice(0, nf).map(t => `<button type="button" class="wfrei ${heiss(t) ? 'ishot' : ''}" data-a="wticket" data-id="${t.id}">${em(t.bild, 50)}<span><b>${esc(t.titel)}</b><i class="btn nimm mini">Nehm ich</i></span></button>`).join('') || '<p class="leer">Gerade ist nichts frei. Gut gemacht!</p>'}</footer></div>`;
+}
+const wandRuhe = () => { const o = S.tickets.filter(t => t.status !== 'fertig'), b = o.filter(t => t.eilig === 2).length; return `<button type="button" class="ruhe" data-a="wach" aria-label="Aufwecken"><b>${uhr()}</b><span>${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</span>${hund('schlaf', Math.min(230, innerHeight * .3))}<small>${o.length ? mz(o.length, 'offenes Ticket', 'offene Tickets') + (b ? `, ${b === 1 ? 'eins brennt' : b + ' brennen'}` : '') : 'Alles erledigt'}</small></button>`; };
+const inZeit = (v, b) => { const j = uhr(); return v === b ? false : v < b ? j >= v && j < b : j >= v || j < b; };
+setInterval(() => {
+  if (!S?.tablet) return;
+  const still = Date.now() - W.zuletzt > 60000, nacht = inZeit(S.ruhebild.von, S.ruhebild.bis), schlaf = nacht && still;
+  if (still && M.length && Date.now() - W.zuletzt > 120000) { M = []; zeichneModal(false); }
+  if (schlaf !== W.schlaf) { W.schlaf = schlaf; zeichne(); } else { const u = document.querySelector('.wuhr,.ruhe>b'); if (u && u.textContent !== uhr()) u.textContent = uhr(); }
+}, 1000);
+for (const x of ['pointerdown', 'keydown']) document.addEventListener(x, () => { W.zuletzt = Date.now(); }, true);
+let wandUhr; addEventListener('resize', () => { if (S?.tablet) { clearTimeout(wandUhr); wandUhr = setTimeout(zeichne, 200); } });
+async function wandTun(d) {
+  const t = ticket(d.id), p = person(t?.wer), r = await tu('tablet-tun', d); if (!r) return false;
+  if (r.abgerissen) { M = []; zeichneModal(false); await abreissen(t, p, p?.rolle === 'kind' ? t.knochen : 0); }
+  else if (d.tun !== 'schritt') { M = []; zeichneModal(false); toast({ nehmen: `Gehört jetzt ${person(d.als).name}. Viel Erfolg!`, start: 'Viel Erfolg!', fertig: 'Super! Jetzt schaut noch jemand nach.' }[d.tun] || 'Erledigt.'); }
+  return true;
 }
 
 /* ---------- Anmeldung und Einrichtung ---------- */
@@ -270,7 +312,7 @@ const auf = (typ, d = {}) => { M.push({ typ, ...d }); zeichneModal(true); };
 const zu = () => { M.pop(); zeichneModal(false); };
 function zeichneModal(neu) {
   const m = M.at(-1), box = $('#modal');
-  if (!m || !S.ich) { box.innerHTML = ''; document.body.classList.remove('zu'); return; }
+  if (!m || !(S.ich || S.tablet)) { box.innerHTML = ''; document.body.classList.remove('zu'); return; }
   const rolle = box.querySelector('.dlg')?.dataset.typ === m.typ && !neu ? box.querySelector('.dlgi').scrollTop : 0;
   const inhalt = DLG[m.typ](m);
   if (!inhalt) { M.pop(); return zeichneModal(false); }
@@ -341,8 +383,31 @@ ${feld('Schritte', `<textarea data-f="f.schritte" rows="3" placeholder="Ein Schr
 ${gross() ? feld('Name', `<input data-f="f.name" value="${esc(f.name)}" maxlength="24" aria-label="Name">`) + feld('Rolle', wahl('rolle', [['eltern', 'Elternteil'], ['kind', 'Kind']], f.rolle)) : ''}
 ${feld('Gesicht', `<div class="raster">${GESICHTER.map(b => `<button type="button" class="${f.bild === b ? 'on' : ''}" data-a="setz" data-k="bild" data-v="${b}" aria-label="Gesicht">${em(b, 42)}</button>`).join('')}</div>`)}
 ${feld('Farbe', `<div class="farben">${FARBEN.map(c => `<button type="button" class="${f.farbe.toUpperCase() === c ? 'on' : ''}" style="background:${c}" data-a="setz" data-k="farbe" data-v="${c}" aria-label="Farbe"></button>`).join('')}</div>`)}
+${gross() && f.id ? (S.ha ? feld('Handy für Nachrichten', `<select data-f="f.dienst" aria-label="Handy">${['', ...new Set([...(m.dienste || []), ...(f.dienst ? [f.dienst] : [])])].map(d => `<option value="${esc(d)}" ${d === f.dienst ? 'selected' : ''}>${d ? esc(geraet(d)) + (d.startsWith('mobile_app_') ? '' : ' (ohne Knöpfe)') : 'Keine Nachrichten'}</option>`).join('')}</select>${m.dienste || m.dfehler ? '' : '<small>Handys werden geladen …</small>'}${m.dfehler ? `<small>${esc(m.dfehler)}</small>` : ''}${person(f.id)?.dienst ? btn('ha-test', 'Testnachricht schicken', 'leise', `data-id="${f.id}"`) : ''}`, m.dienste && !m.dienste.some(d => d.startsWith('mobile_app_')) ? 'Auf dem Handy fehlt noch die Home-Assistant-App.' : '') : '') + feld('Ruhezeit', `<div class="oft"><input type="time" data-f="f.ruhe_von" value="${esc(f.ruhe_von)}" aria-label="Ruhe ab"><span>bis</span><input type="time" data-f="f.ruhe_bis" value="${esc(f.ruhe_bis)}" aria-label="Ruhe bis"></div>`, f.rolle === 'eltern' ? 'Nachrichten warten bis zum Morgen. Nur „Brennt“ kommt sofort.' : 'Nachrichten warten bis zum Morgen, auch „Brennt“.') : ''}
 ${selbst && hat ? feld('Alte PIN', '<input data-f="f.pin_alt" value="' + esc(f.pin_alt) + '" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="Alte PIN" placeholder="Nur nötig, wenn du die PIN änderst">') : ''}${feld(hat ? 'Neue PIN' : 'PIN', `<input data-f="f.pin" value="${esc(f.pin)}" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" aria-label="PIN" placeholder="${hat ? 'Leer lassen, wenn sie bleiben soll' : f.rolle === 'kind' ? 'Freiwillig, 4 bis 8 Ziffern' : '4 bis 8 Ziffern'}">`)}${hat && f.rolle === 'kind' ? schalter('f.pin_weg', f.pin_weg, 'PIN entfernen') : ''}` };
   },
+  ha(m) { const f = m.f; return { titel: 'Mit Home Assistant verbinden', fuss: (S.ha ? btn('ha-weg', ic('trash', 18), 'rand2 gross', 'aria-label="Verbindung trennen"') : '') + btn('ha-speichern', 'Verbinden', 'rot gross breit'), html: `
+${feld('Adresse von Home Assistant', `<input data-f="f.url" data-auto value="${esc(f.url)}" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="http://192.168.2.10:8123" aria-label="Adresse">`)}
+${feld('Zugangsschlüssel', `<input data-f="f.token" type="password" value="${esc(f.token)}" autocomplete="off" placeholder="${S.ha ? 'Leer lassen, wenn er bleiben soll' : 'Langer Text, der mit ey beginnt'}" aria-label="Zugangsschlüssel">`)}
+<ol class="neu"><li>In Home Assistant unten links auf deinen Namen tippen, dann oben auf „Sicherheit“.</li><li>Ganz unten bei „Langlebige Zugangstoken“ auf „Token erstellen“, Name „Tikko“.</li><li>Den langen Text kopieren und hier einfügen.</li></ol><p class="text">Nimm dafür ein Konto mit Administratorrechten, sonst funktionieren die Knöpfe in den Nachrichten nicht. Der Schlüssel bleibt auf deinem Tikko-Server und steckt in keiner heruntergeladenen Sicherung.</p>${m.fehler ? `<p class="warn" role="alert">${esc(m.fehler)}</p>` : ''}` }; },
+  urlaub(m) { const f = m.f; return { titel: 'Urlaub', fuss: btn('urlaub-speichern', 'Speichern', 'rot gross breit'), html: feld('Wann seid ihr weg?', `<div class="oft"><input type="date" data-f="f.von" value="${esc(f.von)}" aria-label="Erster Tag"><span>bis</span><input type="date" data-f="f.bis" min="${S.heute}" value="${esc(f.bis)}" aria-label="Letzter Tag"></div>`, 'Fristen in dieser Zeit rutschen auf den Tag nach eurer Rückkehr.') + schalter('f.packliste', f.packliste, 'Drei Tage vorher das Ticket „Haus urlaubsfertig machen“ anlegen') }; },
+  wticket(m) {
+    const t = ticket(m.id); if (!t) return null;
+    const p = person(t.wer), st = t.status, darf = st === 'pruefen' ? leute().filter(x => x.id !== t.wer && (x.rolle === 'eltern' || x.id === t.von && p?.rolle === 'eltern')) : st === 'neu' ? leute().filter(x => !(t.nur_gross && x.rolle === 'kind')) : [];
+    const frag = { neu: 'Wer nimmt das?', pruefen: 'Passt es so? Wer gibt es frei?' }[st];
+    const f = st === 'angenommen' ? btn('wtun', 'Schon fertig', 'rand2 gross', `data-tun="fertig" data-als="${t.wer}"`) + btn('wtun', 'Ich fang an', 'rot gross', `data-tun="start" data-als="${t.wer}"`) : st === 'arbeit' ? btn('wtun', 'Fertig!', 'rot gross', `data-tun="fertig" data-als="${t.wer}"`) : '';
+    return { titel: t.titel, fuss: f, html: `<div class="wtk">${em(t.bild, 96)}<div>${p ? `<p>${av(p, 40)} <b>${esc(p.name)}</b></p>` : ''}<p class="${heiss(t) ? 'heiss' : ''}">${t.eilig === 2 ? ic('flame!', 18) : ic('calendar', 18)} ${t.bis || t.eilig === 2 ? esc(frist(t)) : EILIG[t.eilig]}</p>${t.raum ? `<p>${ic('map-pin', 18)} ${esc(t.raum)}</p>` : ''}</div></div>${t.text ? `<p class="text umbruch">${esc(t.text)}</p>` : ''}
+${t.schritte.map(s => `<div class="stp"><button type="button" class="hak ${s.ok ? 'on' : ''}" data-a="wtun" data-tun="schritt" data-als="${t.wer || ''}" data-v="${s.id}" data-ok="${s.ok ? '' : 1}" ${t.wer && st !== 'fertig' ? '' : 'disabled'}><i>${s.ok ? ic('check', 15, 3.4) : ''}</i><span>${esc(s.text)}</span></button></div>`).join('')}
+${frag ? `<h3>${frag}</h3><div class="gesichter">${darf.map(x => `<button type="button" data-a="wwer" data-id="${x.id}">${av(x, 76)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}` };
+  },
+  wpin(m) { const p = person(m.als); return { titel: `PIN von ${p.name}`, html: `<div class="pinbox">${av(p, 76)}<div class="pinp">${Array.from({ length: Math.max(4, m.pin.length) }, (_, i) => `<i class="${i < m.pin.length ? 'on' : ''}"></i>`).join('')}</div><p class="fehler" role="alert">${esc(m.fehler || '')}</p><div class="tasten">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'weg', '0', 'ok'].map(x => `<button type="button" data-a="wtaste" data-v="${x}" class="${x === 'ok' ? 'ok' : ''}" aria-label="${x === 'weg' ? 'Löschen' : x === 'ok' ? 'Bestätigen' : x}">${x === 'weg' ? ic('chevron-left', 24) : x === 'ok' ? ic('check', 24, 3) : x}</button>`).join('')}</div></div>` }; },
+  wneu(m) { const f = m.f; return { titel: 'Neues Ticket', fuss: btn('wneu-senden', 'Ticket abschicken', 'rot gross breit'), html: `
+${feld('Wer bist du?', `<div class="werw">${leute().map(p => `<button type="button" class="${m.f.als === p.id ? 'on' : ''}" data-a="setz" data-k="als" data-v="${p.id}">${av(p, 46)}<span>${esc(p.name)}</span></button>`).join('')}</div>`)}
+${feld('Was ist los?', `<div class="tiles sechs">${KAT.map(([v, n, b]) => `<button type="button" class="${f.kat === v ? 'on' : ''}" data-a="setz" data-k="kat" data-v="${v}">${em(b, 38)}${n}</button>`).join('')}</div>`)}
+${feld('Was genau?', `<div class="titelz">${bildWahl(f.bild)}<input data-f="f.titel" value="${esc(f.titel)}" maxlength="120" placeholder="Zum Beispiel: Wasserhahn tropft" aria-label="Titel"></div>`)}
+${feld('Wie eilig?', `<div class="seg">${EILIG.map((n, i) => `<button type="button" class="${f.eilig === i ? 'on' : ''} ${i === 2 ? 'brennt' : ''}" data-a="setz" data-k="eilig" data-v="${i}">${i === 2 ? ic('flame!', 15) : ''} ${n}</button>`).join('')}</div>`)}
+${feld('Wo?', `<div class="chips wahlc">${S.raeume.map(r => `<button type="button" class="${f.raum === r ? 'on' : ''}" data-a="setz" data-k="raum" data-v="${f.raum === r ? '' : esc(r)}">${esc(r)}</button>`).join('')}</div>`)}` }; },
+  wende() { return { titel: 'Wandtablet beenden', html: `<p class="text">Wer sich anmeldet, beendet die Familienansicht auf diesem Gerät.</p><div class="gesichter">${leute().filter(p => p.rolle === 'eltern').map(p => `<button type="button" data-a="wende-wer" data-id="${p.id}">${av(p, 76)}<b>${esc(p.name)}</b></button>`).join('')}</div>` }; },
   belohnung(m) { const f = m.f; return { titel: f.id ? 'Belohnung ändern' : 'Neue Belohnung', fuss: (f.id ? btn('belohnung-weg', ic('trash', 18), 'rand2 gross', 'aria-label="Belohnung löschen"') : '') + btn('belohnung-speichern', 'Speichern', 'rot gross breit'), html: feld('Was gibt es?', `<div class="titelz">${bildWahl(f.bild)}<input data-f="f.titel" data-auto value="${esc(f.titel)}" maxlength="60" placeholder="Zum Beispiel: Filmabend aussuchen" aria-label="Name"></div>`) + feld('Wie viele Knochen kostet es?', `<input type="number" data-f="f.preis" min="1" max="999" value="${esc(f.preis)}" aria-label="Preis">`, 'Ein Ticket bringt 1 bis 5 Knochen.') }; },
   ziel(m) { const f = m.f; return { titel: 'Familienziel', fuss: btn('ziel-speichern', 'Speichern', 'rot gross breit'), html: feld('Was macht ihr zusammen?', `<div class="titelz">${bildWahl(f.bild)}<input data-f="f.titel" data-auto value="${esc(f.titel)}" maxlength="60" aria-label="Ziel"></div>`) + feld('Nach wie vielen Tickets?', `<input type="number" data-f="f.anzahl" min="1" max="999" value="${esc(f.anzahl)}" aria-label="Anzahl">`) + schalter('f.neu', f.neu, 'Von vorn zählen') }; },
   nochmal(m) { return { titel: 'Was fehlt noch?', fuss: btn('nochmal-senden', 'Zurückgeben', 'rot gross breit'), html: feld('Kurz und freundlich', `<textarea data-f="m.text" data-auto rows="3" maxlength="500" placeholder="Zum Beispiel: Die Ecke hinter der Tür noch" aria-label="Was fehlt noch">${esc(m.text)}</textarea>`) }; },
@@ -382,7 +447,7 @@ async function abreissen(x, p, menge) {
   $('#feier').innerHTML = ''; feiert = false;
 }
 async function neues() {
-  if (!S.ich || feiert || !S.neues) return;
+  if (!S.ich || S.tablet || feiert || !S.neues) return;
   const { knochen, trophaeen } = S.neues; if (!knochen.length && !trophaeen.length) return;
   S.neues = { knochen: [], trophaeen: [] }; const p = ich();
   ruf('/api/gesehen', {}).catch(() => { });
@@ -416,15 +481,29 @@ const oben = () => M.at(-1);
 const neuZ = () => { const f = fokusMerken(); zeichneModal(false); fokusSetzen(f); };
 
 const AKT = {
+  ha: () => auf('ha', { f: { url: S.ha?.url || 'http://homeassistant.local:8123', token: '' } }),
+  async 'ha-speichern'() { const m = oben(); if (!await tu('ha', { url: m.f.url.trim(), token: m.f.token.trim(), adresse: location.origin })) return; try { const r = await ruf('/api/ha-dienste', {}); zu(); toast(r.dienste.some(d => d.startsWith('mobile_app_')) ? 'Verbunden! Jetzt jeder Person ein Handy zuordnen.' : 'Verbunden, aber es ist noch kein Handy mit der Home-Assistant-App angemeldet.'); } catch (e) { m.fehler = e.message; m.f.token = ''; neuZ(); } lade(true); },
+  'ha-weg': () => frage('Verbindung trennen?', 'Tikko schickt dann keine Nachrichten mehr.', 'Trennen', async () => { if (await tu('ha', { weg: true })) zu(); }),
+  async 'ha-test'(d) { try { await ruf('/api/ha-test', { id: +d.id }); toast('Ist unterwegs. Schau aufs Handy.'); } catch (e) { toast(e.message, true); } },
+  urlaub: () => auf('urlaub', { f: { von: S.urlaub?.von || plus(7), bis: S.urlaub?.bis || plus(14), packliste: S.urlaub ? S.urlaub.packliste : true } }),
+  async 'urlaub-speichern'() { if (await tu('einstellungen', { urlaub: { ...oben().f, packliste: !!oben().f.packliste } })) { zu(); toast('Eingetragen. Schöne Zeit!'); } }, 'urlaub-weg': () => tu('einstellungen', { urlaub: null }),
+  tablet: () => frage('Als Wandtablet nutzen?', 'Du wirst auf diesem Gerät abgemeldet. Zurück geht es mit einem Tipp auf das Tikko-Logo und deiner PIN.', 'Umschalten', () => tu('tablet')), 'tablets-weg': () => tu('tablets-weg'),
+  wach() { W.schlaf = false; W.zuletzt = Date.now(); zeichne(); }, wende: () => auf('wende'), wticket: d => auf('wticket', { id: +d.id }),
+  wneu: () => auf('wneu', { auto: true, f: { als: null, titel: '', bild: '1f4ac', kat: '', raum: '', eilig: 0 } }),
+  async 'wneu-senden'() { const f = oben().f; if (!f.als) return toast('Tippe erst auf dein Gesicht.', true); if (!f.kat) return toast('Bitte auswählen, was los ist.', true); if (await tu('tablet-tun', { als: f.als, tun: 'neu', ticket: f })) { zu(); toast('Ticket ist aufgegeben.'); } },
+  wtun(d) { const t = ticket(oben().id); wandTun({ id: t.id, als: +d.als, tun: d.tun, ...(d.tun === 'schritt' ? { schritt: +d.v, ok: !!d.ok } : {}) }); },
+  wwer(d) { const t = ticket(oben().id), p = person(+d.id); if (t.status === 'neu') return wandTun({ id: t.id, als: p.id, tun: 'nehmen' }); if (!p.pin) return wandTun({ id: t.id, als: p.id, tun: 'passt' }); auf('wpin', { als: p.id, pin: '', dann: async pin => { const r = await ruf('/api/tablet-tun', { id: t.id, als: p.id, tun: 'passt', pin }); M = []; await lade(true); zeichneModal(false); if (r.abgerissen) abreissen(t, person(t.wer), person(t.wer)?.rolle === 'kind' ? t.knochen : 0); } }); },
+  'wende-wer'(d) { const p = person(+d.id); auf('wpin', { als: p.id, pin: '', dann: async pin => { await ruf('/api/anmelden', { id: p.id, pin }); M = []; await lade(true); } }); },
+  async wtaste(d) { const m = oben(); if (d.v !== 'ok') { m.fehler = ''; m.pin = d.v === 'weg' ? m.pin.slice(0, -1) : (m.pin + d.v).slice(0, 8); return neuZ(); } if (beschaeftigt) return; beschaeftigt = true; try { await m.dann(m.pin); } catch (e) { m.pin = ''; m.fehler = e.message; neuZ(); } finally { beschaeftigt = false; } },
   'neu-laden': () => lade(true), seite(d) { A.seite = d.s; A.trophaee = null; zeichne(); scrollTo(0, 0); }, filter(d) { A.person = d.v === 'alle' ? null : +d.v; zeichne(); }, regal(d) { A.trophaee = +d.v; zeichne(); },
-  neu: () => auf('form', { f: leer(), auto: true }), ticket: d => zeigTicket(+d.id), zu, schleier(d, e, ziel) { if (e.target === ziel && !['form', 'wdh', 'person', 'belohnung'].includes(oben().typ)) zu(); },
+  neu: () => auf('form', { f: leer(), auto: true }), ticket: d => zeigTicket(+d.id), zu, schleier(d, e, ziel) { if (e.target === ziel && !['form', 'wdh', 'person', 'belohnung', 'ha', 'wneu'].includes(oben().typ)) zu(); },
   tun: d => ticketTun(+d.id, d.tun), ja: async () => { const f = oben().dann; zu(); await f(); },
   bearbeiten(d) { const t = ticket(+d.id); auf('form', { f: { id: t.id, titel: t.titel, text: t.text, bild: t.bild, kat: t.kat, raum: t.raum, eilig: t.eilig, wer: t.wer, bis: t.bis, knochen: t.knochen, nur_gross: !!t.nur_gross } }); },
   loeschen: d => frage('Ticket löschen?', 'Das Ticket verschwindet samt Schritten, Kommentaren und Foto. Das lässt sich nicht rückgängig machen.', 'Löschen', () => ticketTun(+d.id, 'loeschen')),
   nochmal: d => auf('nochmal', { id: +d.id, text: '' }), async 'nochmal-senden'() { const m = oben(); if (await ticketTun(m.id, 'nochmal', { text: m.text })) { zu(); if (oben()?.typ === 'ticket') verlaufLaden(oben()); } },
   schritt: d => ticketTun(+d.id, 'schritt', { schritt: +d.v, ok: !!d.ok }), 'schritt-weg': d => ticketTun(+d.id, 'schritt_weg', { schritt: +d.v }),
   herz: d => ticketTun(+d.id, 'herzen', { herzen: ticket(+d.id)?.herzen[S.ich] === +d.v ? 0 : +d.v }),
-  setz(d) { const m = oben(), k = d.k; let v = d.v; if (['eilig', 'knochen'].includes(k)) v = +v; if (k === 'wer') v = v ? +v : null; if (k === 'bis') v = v || null; m.f[k] = v; if (k === 'kat' && m.auto) m.f.bild = rate(m.f.titel, v); neuZ(); },
+  setz(d) { const m = oben(), k = d.k; let v = d.v; if (['eilig', 'knochen'].includes(k)) v = +v; if (k === 'wer') v = v ? +v : null; if (k === 'als') v = +v; if (k === 'bis') v = v || null; m.f[k] = v; if (k === 'kat' && m.auto) m.f.bild = rate(m.f.titel, v); neuZ(); },
   'mehr-felder'() { oben().mehr = true; neuZ(); }, bildwahl() { auf('bild', { von: oben().f }); }, bild(d) { const b = d.v; M.pop(); oben().f.bild = b; oben().auto = false; zeichneModal(false); },
   async speichern() {
     const m = oben(), f = m.f, d = { ...f, nur_gross: !!f.nur_gross }; if (f.schritte !== undefined) d.schritte = zeilen(f.schritte); if (!f.kat) return toast('Bitte auswählen, was los ist.', true); if (!f.titel.trim()) { toast('Wie heißt das Ticket?', true); return $('[data-f="f.titel"]').focus(); }
@@ -436,7 +515,7 @@ const AKT = {
   'wdh-wer'(d) { const f = oben().f, i = f.leute.indexOf(+d.v); i >= 0 ? f.leute.splice(i, 1) : f.leute.push(+d.v); neuZ(); },
   async 'wdh-speichern'() { const f = oben().f; if (await tu('wdh', { id: f.id, titel: f.titel, bild: f.bild, kat: f.kat, raum: f.raum, knochen: f.knochen, nur_gross: !!f.nur_gross, alle: ganz(f.alle), einheit: f.einheit, naechst: f.naechst, leute: f.leute, schritte: zeilen(f.schritte) })) { zu(); toast('Gespeichert.'); } },
   'wdh-weg'() { const id = oben().f.id; frage('Wiederholung löschen?', 'Tikko legt dieses Ticket nicht mehr an. Bereits angelegte Tickets bleiben.', 'Löschen', async () => { if (await tu('wdh-weg', { id })) zu(); }); },
-  person(d) { const p = person(+d.id); auf('person', { f: p ? { id: p.id, name: p.name, rolle: p.rolle, bild: p.bild, farbe: p.farbe } : { name: '', rolle: 'kind', bild: '1f467', farbe: FARBEN[leute().length % 8] } }); },
+  person(d) { const p = person(+d.id); auf('person', { f: p ? { id: p.id, name: p.name, rolle: p.rolle, bild: p.bild, farbe: p.farbe, ...(gross() ? { dienst: p.dienst, ruhe_von: p.ruhe_von, ruhe_bis: p.ruhe_bis } : {}) } : { name: '', rolle: 'kind', bild: '1f467', farbe: FARBEN[leute().length % 8] } }); if (p && gross() && S.ha) { const m = oben(); ruf('/api/ha-dienste', {}).then(r => { m.dienste = r.dienste; }, e => { m.dfehler = e.message; }).then(() => { if (oben() === m) neuZ(); }); } },
   async 'person-speichern'() { const f = { ...oben().f }; if (!f.pin) delete f.pin; if (await tu('person', f)) { zu(); toast('Gespeichert.'); } },
   'person-weg'() { const f = oben().f; frage(`${f.name} entfernen?`, 'Offene Tickets werden wieder frei. Erledigte Tickets bleiben im Archiv.', 'Entfernen', async () => { if (await tu('person-weg', { id: f.id })) zu(); }); },
   thema: d => tu('person', { id: S.ich, thema: d.v }),
@@ -465,6 +544,7 @@ document.addEventListener('input', e => {
   else if (k.startsWith('f.')) { const n = k.slice(2); m.f[n] = n === 'bis' ? v || null : v; if (n === 'titel' && m.auto) { const b = rate(v, m.f.kat); if (b !== m.f.bild) { m.f.bild = b; $('.titelz .kachel img').src = `/img/e/${b}.webp`; } } if (n === 'nur_gross') { if (m.f.nur_gross) { if (person(m.f.wer)?.rolle === 'kind') m.f.wer = null; if (m.f.leute) m.f.leute = m.f.leute.filter(p => person(p).rolle === 'eltern'); } neuZ(); } }
 });
 document.addEventListener('change', async e => {
+  if (e.target.dataset.f?.startsWith('r.')) { const von = $('[data-f="r.von"]').value, bis = $('[data-f="r.bis"]').value; if (von && bis) tu('einstellungen', { ruhebild: { von, bis } }); return; }
   const z = e.target.dataset.foto; if (!z || !e.target.files[0]) return;
   try { const b = await verkleinern(e.target.files[0]); if (z === 'neu') { oben().foto = b; neuZ(); } else { await ruf('/api/foto?id=' + z, b, true); await lade(true); if (oben()?.typ === 'ticket') verlaufLaden(oben()); toast('Foto ist dabei.'); } } catch (f) { toast(f.message, true); }
 });
@@ -497,5 +577,5 @@ document.addEventListener('drop', async e => {
 
 /* ---------- Los ---------- */
 lade(true);
-setInterval(() => { if (!document.hidden && !beschaeftigt && S && !S.einrichten && !(S.anmelden && L.wer) && !zieh) lade(false); }, 4000);
+setInterval(() => { if (!document.hidden && !beschaeftigt && S && !S.einrichten && !(S.anmelden && L.wer) && !zieh && !feiert) lade(false); }, 4000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) lade(false); });

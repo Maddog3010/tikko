@@ -18,6 +18,14 @@ Das legt einen kleinen Container an (1 Kern, 512 MB RAM, 8 GB) und nennt am Ende
 
 Tikko sucht jede Nacht hier nach einer neuen Version und spielt sie ein. Vorher sichert es die Datenbank, und wenn die neue Version nicht startet, kehrt es zur alten zurück. Abschalten lässt sich das unter Einstellungen, Updates.
 
+## Nachrichten aufs Handy
+
+Unter Einstellungen mit Home Assistant verbinden: Adresse eintragen, in Home Assistant einen langlebigen Zugangstoken (Administrator) erstellen und einfügen, danach jeder Person ihr Handy zuordnen. Eine Automation ist nicht nötig.
+
+## Wandtablet
+
+Tikko am Tablet öffnen, anmelden und unter Einstellungen „Dieses Gerät als Wandtablet nutzen“ wählen.
+
 ## Gut zu wissen
 
 Tikko ist für das Heimnetz gedacht. Bitte nicht über eine Portfreigabe ins Internet stellen.

@@ -3,7 +3,7 @@
 # Beide gehören mit in denselben Commit. Was auf main liegt, spielen alle Tikkos in der nächsten Nacht ein.
 set -euo pipefail; cd "$(dirname "$0")"
 V="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' server.py)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-mkdir "$T/p"; cp -R server.py aktualisieren.py web LIZENZEN.txt paket/einrichten.sh "$T/p/"; rm -rf "$T/p/__pycache__"
+mkdir "$T/p"; cp -R server.py nachrichten.py aktualisieren.py web LIZENZEN.txt paket/einrichten.sh "$T/p/"; rm -rf "$T/p/__pycache__"
 tar --sort=name --owner=0 --group=0 --mtime='2026-12-16' -C "$T/p" -czf "$T/t.tgz" .
 S="$(sha256sum "$T/t.tgz" | cut -d' ' -f1)"; 
 { sed "s/@VERSION@/$V/g; s/@SHA@/$S/" paket/kopf.sh; base64 -w 120 "$T/t.tgz"; } > tikko-installieren.sh

@@ -1,10 +1,11 @@
 {
   "produkt": "tikko",
   "format": 1,
-  "version": "3.0.0",
-  "groesse": 1775903,
-  "sha256": "7e94436fdd94b71a68ed6523b91653e1f94cb8d2f659bfb808d67b9405587fd4",
+  "version": "3.1.0",
+  "groesse": 1777573,
+  "sha256": "b632e9d83ec779869df5b3a8dd0f3e26423aa3f6d820233c1801dce72033526e",
   "neu": [
+    "Das Wandtablet von Strom & Wärme kann Tikko zeigen: Kinder erledigen ihre Aufgaben ohne PIN, Eltern schauen mit PIN nach und haken ab.",
     "Einkaufsliste für alle, auch am Wandtablet in der Küche.",
     "Tauschen und Helfen: Ein Ticket abgeben, gegen ein anderes tauschen oder jemanden zur Hilfe holen. Wer hilft, bekommt Knochen.",
     "Familienrat: Wochenrückblick, Wünsche, Themen sammeln und am Sonntag gemeinsam abhaken.",

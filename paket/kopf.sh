@@ -4,7 +4,7 @@
 # Aufruf auf dem Proxmox-Server als root:  bash tikko-installieren.sh
 set -euo pipefail
 VERSION="@VERSION@"; PRUEF="@SHA@"
-ID=""; SPEICHER=""; BRUECKE=vmbr0; IP=dhcp; GW=""; RAM=512; PLATTE=8; JA=0
+ID=""; SPEICHER=""; BRUECKE=vmbr0; IP=dhcp; GW=""; RAM=512; PLATTE=8; PLATTE_GEWAEHLT=0; JA=0
 rot() { printf '\033[1;31m%s\033[0m\n' "$*"; }
 sag() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { rot "Abbruch: $*" >&2; exit 1; }
@@ -17,14 +17,14 @@ Tikko $VERSION installieren oder aktualisieren
   --ip ADRESSE/24    feste Adresse statt DHCP, dazu --gateway ADRESSE
   --gateway ADRESSE  Router, zum Beispiel die Adresse der Fritzbox
   --ram MB           Arbeitsspeicher (Standard 512)
-  --platte GB        Größe der Platte (Standard 8)
+  --platte GB        Größe der Platte in GB (Standard 8, ohne Angabe wird gefragt)
   --ja               nicht nachfragen
 TXT
 }
 while [ $# -gt 0 ]; do
   case "$1" in
     --id) ID="${2:?}"; shift 2 ;; --speicher) SPEICHER="${2:?}"; shift 2 ;; --bruecke) BRUECKE="${2:?}"; shift 2 ;;
-    --ip) IP="${2:?}"; shift 2 ;; --gateway) GW="${2:?}"; shift 2 ;; --ram) RAM="${2:?}"; shift 2 ;; --platte) PLATTE="${2:?}"; shift 2 ;;
+    --ip) IP="${2:?}"; shift 2 ;; --gateway) GW="${2:?}"; shift 2 ;; --ram) RAM="${2:?}"; shift 2 ;; --platte) PLATTE="${2:?}"; PLATTE_GEWAEHLT=1; shift 2 ;;
     --ja) JA=1; shift ;; -h|--hilfe|--help) hilfe; exit 0 ;; *) hilfe; die "Unbekannte Option: $1" ;;
   esac
 done
@@ -74,6 +74,14 @@ waehle() { # Inhaltstyp, bevorzugte Namen ...
 [ -n "$SPEICHER" ] || die "Kein Speicher für Container gefunden. Bitte mit --speicher angeben."
 VORLAGEN="$(waehle vztmpl local)"
 [ -n "$VORLAGEN" ] || die "Kein Speicher für Container-Vorlagen gefunden (Inhaltstyp 'Container template')."
+
+# Ohne --platte fragt der Installer nach der Größe (nur an der Tastatur, Eingabetaste nimmt den Vorschlag).
+if [ "$PLATTE_GEWAEHLT" -eq 0 ] && [ "$JA" -eq 0 ] && [ -t 0 ]; then
+  read -r -p "Wie viel Speicher soll Tikko bekommen (in GB, mindestens 2)? [$PLATTE] " a
+  [ -z "$a" ] || PLATTE="$a"
+  case "$PLATTE" in ''|*[!0-9]*) die "Hier wird eine ganze Zahl erwartet: $PLATTE" ;; esac
+fi
+[ "$PLATTE" -ge 2 ] || die "Mindestens 2 GB, empfohlen sind 8."
 
 cat <<TXT
 

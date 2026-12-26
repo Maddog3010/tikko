@@ -12,7 +12,13 @@ In der Shell des Proxmox-Servers:
 wget -O tikko-installieren.sh https://raw.githubusercontent.com/Maddog3010/tikko/main/tikko-installieren.sh && bash tikko-installieren.sh
 ```
 
-Das legt einen kleinen Container an (1 Kern, 512 MB RAM, 8 GB) und nennt am Ende die Adresse. `--hilfe` zeigt alle Optionen.
+Das legt einen kleinen Container an (1 Kern, 512 MB RAM) und nennt am Ende die Adresse. Vorher fragt es, wie viel Speicher der Container bekommen soll (in GB, Eingabetaste nimmt die vorgeschlagenen 8). Wer nicht gefragt werden will, gibt die Größe gleich mit, hier 16 GB:
+
+```
+bash tikko-installieren.sh --platte 16
+```
+
+`--hilfe` zeigt alle Optionen.
 
 ## Updates
 

@@ -1,10 +1,11 @@
 {
   "produkt": "tikko",
   "format": 1,
-  "version": "3.1.0",
-  "groesse": 1777573,
-  "sha256": "b632e9d83ec779869df5b3a8dd0f3e26423aa3f6d820233c1801dce72033526e",
+  "version": "3.2.0",
+  "groesse": 1778206,
+  "sha256": "df52fb8d9963d2a575912a33a3de1dbc664b5603f52a12a3cf0a18d6eb556a73",
   "neu": [
+    "Auf dem Titelbild steht jetzt ein kleiner Hinweis auf die GitHub-Sponsoren von Maddog3010. Tikko bleibt kostenlos und ohne Werbung.",
     "Das Wandtablet von Strom & Wärme kann Tikko zeigen: Kinder erledigen ihre Aufgaben ohne PIN, Eltern schauen mit PIN nach und haken ab.",
     "Einkaufsliste für alle, auch am Wandtablet in der Küche.",
     "Tauschen und Helfen: Ein Ticket abgeben, gegen ein anderes tauschen oder jemanden zur Hilfe holen. Wer hilft, bekommt Knochen.",

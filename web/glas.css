@@ -1,0 +1,150 @@
+/* Tikko Glas-Optik. Alles hier gilt nur, wenn <body class="glas"> gesetzt ist (Einstellungen, Darstellung, pro Gerät). */
+
+/* Farben und Hintergründe */
+body.glas{--bb:#0b0b10;--b1:rgba(255,58,70,.42);--b2:rgba(70,110,255,.30);--b3:rgba(0,190,160,.26);--b4:rgba(255,150,60,.20);
+  --w:#0b0b10;--pn:rgba(255,255,255,.075);--pn2:rgba(255,255,255,.11);--cd:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.05));--bd:rgba(255,255,255,.17);--tile:rgba(255,255,255,.12);--feld:rgba(10,10,16,.45);--mu:#c3c3cf;
+  --glasbg:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.05));--glasrand:rgba(255,255,255,.16);--glasschatten:0 14px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.22);--fest:linear-gradient(160deg,#262731,#1b1c23);--kopfbg:#1b1c24eb}
+body.glas[data-bg=aurora]{--bb:#090d12;--b1:rgba(0,210,150,.36);--b2:rgba(130,90,255,.34);--b3:rgba(40,150,255,.26);--b4:rgba(0,230,200,.16)}
+body.glas[data-bg=abend]{--bb:#0e0a0c;--b1:rgba(255,176,40,.38);--b2:rgba(255,60,70,.34);--b3:rgba(160,40,200,.24);--b4:rgba(255,110,40,.20)}
+body.glas[data-bg=ruhig]{--bb:#101015;--b1:transparent;--b2:transparent;--b3:transparent;--b4:transparent}
+body.glas.hell{--bb:#e9edf5;--b1:rgba(255,120,130,.45);--b2:rgba(110,150,255,.40);--b3:rgba(0,200,170,.30);--b4:rgba(255,190,110,.30);
+  --w:#e9edf5;--pn:rgba(255,255,255,.6);--pn2:rgba(255,255,255,.7);--cd:linear-gradient(160deg,rgba(255,255,255,.92),rgba(255,255,255,.7));--bd:rgba(255,255,255,.85);--tile:rgba(255,255,255,.7);--feld:rgba(255,255,255,.75);--tx:#17181c;--mu:#454b57;
+  --glasbg:linear-gradient(160deg,rgba(255,255,255,.85),rgba(255,255,255,.55));--glasrand:rgba(255,255,255,.9);--glasschatten:0 14px 34px rgba(40,50,80,.14),inset 0 1px 0 #fff;--fest:linear-gradient(160deg,#fff,#f1f3f8);--kopfbg:#f4f6fbeb}
+body.glas.hell[data-bg=aurora]{--bb:#e8f1f3;--b1:rgba(60,220,170,.42);--b2:rgba(160,130,255,.40);--b3:rgba(90,180,255,.32);--b4:rgba(120,240,220,.30)}
+body.glas.hell[data-bg=abend]{--bb:#f4eee9;--b1:rgba(255,200,90,.50);--b2:rgba(255,120,120,.42);--b3:rgba(200,120,230,.32);--b4:rgba(255,160,90,.30)}
+body.glas.hell[data-bg=ruhig]{--bb:#eef0f4;--b1:transparent;--b2:transparent;--b3:transparent;--b4:transparent}
+html:has(body.glas){background:#0b0b10}html:has(body.glas.hell){background:#e9edf5}
+body.glas{color:var(--tx);background:radial-gradient(900px 620px at 12% 8%,var(--b1),transparent 62%),radial-gradient(800px 700px at 92% 18%,var(--b2),transparent 60%),radial-gradient(900px 700px at 70% 100%,var(--b3),transparent 62%),radial-gradient(700px 600px at 0% 100%,var(--b4),transparent 60%),var(--bb);background-attachment:fixed}
+.glas .huelle{background:transparent}
+
+/* Glasflächen: nur wenige Ebenen unscharf, damit es auch auf Tablets flüssig bleibt */
+.glas .side,.glas .pn,.glas .held,.glas .pokal,.glas .dlg,.glas .login .lbox,.glas .wsp,.glas .wfrei{-webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4)}
+.glas .pn,.glas .held,.glas .rw,.glas .li,.glas .ep,.glas .pokal,.glas .dlg,.glas .wsp,.glas .wfrei,.glas .wtk,.glas .ratk,.glas .stp,.glas .helfer,.glas .zahlen div,.glas .duo>div,.glas .col{background:var(--glasbg)!important;border:1px solid var(--glasrand);box-shadow:var(--glasschatten);border-radius:26px}
+.glas .li,.glas .rw,.glas .ep,.glas .stp,.glas .helfer,.glas .wtk,.glas .duo>div,.glas .zahlen div{border-radius:20px;box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.16)}
+.glas.hell .li,.glas.hell .rw,.glas.hell .ep,.glas.hell .stp,.glas.hell .helfer,.glas.hell .wtk,.glas.hell .duo>div,.glas.hell .zahlen div{box-shadow:0 6px 18px rgba(40,50,80,.10),inset 0 1px 0 #fff}
+.glas .li{border-left-width:1px!important;border-left-color:var(--glasrand)!important;position:relative}
+.glas .li:before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--c,transparent)}
+.glas .col{border-top:1px solid var(--glasrand);border-radius:24px;box-shadow:none}
+.glas .col:before{content:"";display:block;height:5px;width:46px;border-radius:5px;background:rgba(255,255,255,.4);margin:-2px auto 10px}
+.glas.hell .col:before{background:rgba(40,50,80,.25)}.glas .col.c-arbeit:before{background:#F5222F;box-shadow:0 0 12px #F5222F}.glas .col.c-fertig:before{background:#2CCB93;box-shadow:0 0 12px #2CCB93}
+.glas .rotheld{background:linear-gradient(115deg,rgba(255,40,56,.55),rgba(120,10,22,.45) 60%,rgba(60,6,14,.5))!important}
+.glas .pokal{background:linear-gradient(125deg,rgba(220,20,36,.62),rgba(82,8,14,.55))!important}.glas .pokal,.glas .rotheld{color:#fff}
+.glas .perf:before,.glas .perf:after,.glas .hperf:before,.glas .hperf:after{display:none}
+.glas .perf{border-top-style:dotted;border-top-color:var(--glasrand)}
+.glas h1,.glas h2,.glas h3{text-shadow:0 1px 14px rgba(0,0,0,.28)}.glas.hell h1,.glas.hell h2,.glas.hell h3{text-shadow:none}.glas .rotheld h2,.glas .rotheld h3,.glas .pokal h3{text-shadow:0 1px 12px rgba(0,0,0,.3)}
+
+/* Ticketkarten: feiner Rand in der Farbe der Person */
+.glas .tk{background:var(--cd);border:1px solid var(--bd);border-radius:20px;box-shadow:0 8px 20px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.18);overflow:hidden}
+.glas .tk{border-color:var(--pf);border-color:color-mix(in srgb,var(--pf) 58%,rgba(255,255,255,.14))}
+.glas.hell .tk{box-shadow:0 8px 20px rgba(40,50,80,.12),inset 0 1px 0 #fff;border-color:color-mix(in srgb,var(--pf) 55%,#fff)}
+.glas .tk.ishot,.glas .ishot{border-color:#ff5a64!important;background:linear-gradient(160deg,rgba(255,60,74,.38),rgba(120,12,24,.30))!important;--tx:#fff;--mu:#ffd9dc;color:#fff}
+.glas.hell .ishot{background:linear-gradient(160deg,rgba(255,200,204,.95),rgba(255,224,226,.8))!important;--tx:#17181c;--mu:#6a2a30;color:#17181c}
+.glas .tk.isok{opacity:.82}
+.glas .tkauf{border-radius:20px}
+@media(hover:hover){.glas .tk{transition:transform .18s,box-shadow .18s}.glas .tk:hover{transform:translateY(-2px)}}
+
+/* Symbolkacheln */
+.glas .kachel{width:58px;height:58px;border-radius:20px;background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.34),rgba(255,255,255,.08) 55%,rgba(0,0,0,.18))!important;border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 18px rgba(0,0,0,.3);opacity:1!important}
+.glas.hell .kachel{background:radial-gradient(circle at 30% 22%,#fff,rgba(255,255,255,.75) 55%,rgba(200,208,225,.65))!important;border-color:#fff;box-shadow:inset 0 1px 0 #fff,0 8px 18px rgba(40,50,80,.16)}
+.glas .kachel.gross{width:66px;height:66px}
+.glas .em{filter:drop-shadow(0 3px 5px rgba(0,0,0,.30))}.glas.hell .em{filter:drop-shadow(0 3px 5px rgba(40,50,80,.22))}
+.glas .raster button,.glas .tiles button,.glas .werw button,.glas .gesichter button{background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.24),rgba(255,255,255,.06));border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}
+.glas .raster button.on,.glas .tiles .on,.glas .werw .on,.glas .optik .on{border-color:#ff5a64;background:radial-gradient(circle at 30% 20%,rgba(255,90,100,.42),rgba(255,60,74,.12))}
+.glas.hell .raster button,.glas.hell .tiles button,.glas.hell .werw button{background:radial-gradient(circle at 30% 20%,#fff,rgba(255,255,255,.6));box-shadow:0 3px 8px rgba(40,50,80,.10),inset 0 1px 0 #fff}
+
+/* Seitenleiste */
+.glas .side{background:rgba(255,255,255,.06)!important;border-right:1px solid rgba(255,255,255,.14);color:#d8d8e2}
+.glas.hell .side{background:rgba(255,255,255,.55)!important;border-right-color:rgba(255,255,255,.85);color:#333}
+.glas .side button{border-radius:18px;color:inherit;background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.glas.hell .side button{background:linear-gradient(160deg,rgba(255,255,255,.9),rgba(255,255,255,.5));border-color:rgba(255,255,255,.9);box-shadow:0 4px 12px rgba(40,50,80,.12),inset 0 1px 0 #fff}
+.glas .side .on{background:linear-gradient(160deg,rgba(255,74,85,.55),rgba(170,12,22,.45))!important;border-color:rgba(255,120,128,.6);color:#fff!important;box-shadow:0 0 0 1px rgba(255,90,100,.4),0 8px 22px rgba(240,40,55,.35),inset 0 1px 0 rgba(255,255,255,.35)}
+.glas.hell .side .on{background:linear-gradient(160deg,rgba(255,200,204,.95),rgba(255,160,168,.8))!important;box-shadow:0 8px 22px rgba(240,40,55,.25),inset 0 1px 0 #fff}
+.glas.hell .marke,.glas.hell .side .wm{color:#17181c!important}
+.glas .side .em{width:38px;height:38px}
+.glas .side .plus{background:linear-gradient(170deg,#ff4654,#c10f1d);border-color:rgba(255,140,146,.7);color:#fff;box-shadow:0 8px 20px rgba(240,40,55,.4),inset 0 1px 0 rgba(255,255,255,.4)}
+@media(min-width:701px){.glas .side button{width:60px;height:60px}.glas .huelle{grid-template-columns:96px minmax(0,1fr)}}
+@media(max-width:700px){.glas .side{border:1px solid var(--glasrand);border-radius:28px;background:var(--glasbg)!important;box-shadow:var(--glasschatten)}.glas .side .em{width:27px;height:27px}.glas .side button{border-radius:16px}}
+.glas .punkt{border-radius:99px;background:linear-gradient(170deg,#ffd35a,#ffa51f);color:#2b1a00;box-shadow:0 3px 8px rgba(0,0,0,.3)}
+
+/* Knöpfe, Felder, Schalter */
+.glas .btn{border-radius:99px;min-height:46px;padding:10px 22px}
+.glas .mini{min-height:34px;padding:6px 14px}
+.glas .rot{background:linear-gradient(170deg,#ff4654,#c10f1d)!important;box-shadow:0 10px 24px rgba(240,40,55,.42),inset 0 1px 0 rgba(255,255,255,.45)}
+.glas .nimm,.glas .weiss{background:linear-gradient(170deg,rgba(255,255,255,.96),rgba(230,232,240,.84))!important;color:#17181c!important;box-shadow:0 6px 16px rgba(0,0,0,.26),inset 0 1px 0 #fff}
+.glas.hell .nimm{background:linear-gradient(170deg,#25262f,#14151a)!important;color:#fff!important}
+.glas .rand,.glas .rand2{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.3);color:var(--tx)}
+.glas.hell .rand,.glas.hell .rand2{background:rgba(255,255,255,.7);border-color:#fff;box-shadow:0 4px 12px rgba(40,50,80,.10)}
+.glas input:not([type=checkbox]):not([type=file]),.glas textarea,.glas select{background:var(--feld);border:1px solid rgba(255,255,255,.2);border-radius:16px;color:var(--tx)}
+.glas.hell input:not([type=checkbox]):not([type=file]),.glas.hell textarea,.glas.hell select{border-color:rgba(120,130,160,.35)}
+.glas .seg{border-radius:99px;background:var(--feld);border:1px solid var(--glasrand)}.glas .seg button{border-radius:99px}
+.glas .seg .on,.glas .seg .on *{background:linear-gradient(170deg,#fff,#dfe2ea);color:#17181c!important;text-shadow:none!important;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+.glas .tabs .on,.glas .filter .on{background:linear-gradient(170deg,#ff4654,#c10f1d)!important;color:#fff!important;box-shadow:0 6px 16px rgba(240,40,55,.35)}
+.glas .filter button{border-radius:99px}
+.glas .filter button:not(.on){background:var(--pn2);border:1px solid var(--glasrand)}
+.glas .bkat button{background:var(--pn2);border-color:var(--glasrand)}.glas .bkat .on{background:linear-gradient(170deg,#fff,#dfe2ea);color:#17181c;border-color:#fff}
+.glas .bkopf{background:var(--kopfbg);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);margin:-6px -4px 0;padding:6px 4px 8px;border-radius:0 0 18px 18px}
+.glas .chips>span{border-radius:99px;background:var(--pn2);border:1px solid var(--glasrand)}
+.glas .kn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:var(--tx);border-radius:99px;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.glas .knheld{background:linear-gradient(130deg,rgba(21,170,118,.62),rgba(7,64,45,.55));border:1px solid rgba(255,255,255,.2);border-radius:26px;box-shadow:var(--glasschatten)}
+.glas .balken{background:rgba(0,0,0,.28)}.glas.hell .balken{background:rgba(40,50,80,.14)}
+.glas .ratb,.glas .ratk{border:1px solid var(--glasrand);border-radius:26px}.glas .ratk{color:#fff}
+.glas .warn{border-radius:16px}
+.glas .optik button,.glas .bgw button{border-radius:18px}
+.glas .bgw .on{border-color:#fff;box-shadow:0 0 0 2px #ff4654,inset 0 0 0 1px #ffffff55}
+.glas .lampe.an{box-shadow:0 0 14px #2CCB93}
+
+/* Gesichter und Ring um den Avatar */
+.glas .av,.glas .gesichter img{box-shadow:0 8px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.4)}
+.glas .avr{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;flex:none;position:relative}
+.glas .avr:before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--c) calc(var(--fo)*360deg),rgba(255,255,255,.22) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px))}
+.glas.hell .avr:before{background:conic-gradient(var(--c) calc(var(--fo)*360deg),rgba(40,50,80,.16) 0)}
+.glas .av{box-shadow:0 8px 18px rgba(0,0,0,.35),inset 0 0 0 99px #15161A8c}.glas.hell .av{box-shadow:0 8px 18px rgba(40,50,80,.2),inset 0 0 0 99px #ffffff99}.glas .av.frei{box-shadow:none}
+
+/* Anmeldung, Sponsor-Karte, Hinweise */
+.glas .login{background:transparent}
+.glas .gesichter button{border:1px solid var(--glasrand)}
+.glas .tasten button{background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.28),rgba(255,255,255,.08));border:1px solid rgba(255,255,255,.2);border-radius:24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.glas .spo{background:var(--glasbg);border:1px solid var(--glasrand);box-shadow:var(--glasschatten);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.glas .spo i{background:linear-gradient(170deg,#ff5d68,#d4202c);box-shadow:0 6px 16px rgba(240,40,55,.4),inset 0 1px 0 rgba(255,255,255,.4)}
+.glas #toast div{border-radius:99px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.glas .schleier{background:rgba(5,5,10,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.glas.hell .schleier{background:rgba(60,70,100,.35)}
+.glas .dlg{background:var(--glasbg)!important;-webkit-backdrop-filter:blur(30px) saturate(1.5);backdrop-filter:blur(30px) saturate(1.5)}
+.glas:not(.hell) .dlg{background:linear-gradient(160deg,rgba(60,62,78,.72),rgba(28,29,38,.78))!important}
+.glas.hell .dlg{background:linear-gradient(160deg,rgba(255,255,255,.93),rgba(244,246,251,.88))!important}
+
+/* Jahreszeiten: Schnee fällt hinter dem Glas, im Sommer fallen weiche Sonnenstrahlen */
+.glas .sa-schnee i{background:radial-gradient(circle,rgba(255,255,255,.95) 0,rgba(255,255,255,.55) 42%,rgba(255,255,255,0) 72%);filter:none}.glas.hell .sa-schnee i{background:radial-gradient(circle,rgba(255,255,255,1) 0,rgba(190,210,245,.8) 45%,rgba(190,210,245,0) 72%)}
+.glas .sa-funken i{display:none}
+.glas #saison.sa-funken{background:linear-gradient(112deg,transparent 22%,rgba(255,226,140,.15) 28%,transparent 38%,transparent 48%,rgba(255,226,140,.10) 54%,transparent 63%,transparent 72%,rgba(255,226,140,.08) 77%,transparent 86%);animation:strahl 16s ease-in-out infinite alternate}
+.glas.hell #saison.sa-funken{background:linear-gradient(112deg,transparent 22%,rgba(255,200,80,.24) 28%,transparent 38%,transparent 48%,rgba(255,200,80,.16) 54%,transparent 63%,transparent 72%,rgba(255,200,80,.12) 77%,transparent 86%)}
+@keyframes strahl{from{transform:translateX(-3%)}to{transform:translateX(3%)}}
+
+/* Konfetti beim Abgeben eines Tickets */
+.glas .konf{position:fixed;inset:0;pointer-events:none;z-index:90;overflow:hidden}.glas .konf i{position:absolute;left:50%;top:38%;width:9px;height:14px;border-radius:3px;opacity:0;animation:konf var(--d) cubic-bezier(.2,.7,.4,1) forwards}
+@keyframes konf{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--x),58vh) rotate(calc(var(--r)*3))}}
+
+/* Wandtablet: größere Kacheln, Schrift und Tippflächen */
+.glas .wandw{background:transparent;font-size:17px}
+.glas .wsp .kachel{width:64px;height:64px}
+.glas .wsp .li{min-height:72px}.glas .wsp .li b{font-size:17px}
+.glas .wfrei .li{min-height:84px}
+.glas .wand .kachel{width:64px;height:64px}
+.glas .wandw footer{height:124px}
+.glas .ruhe{background:transparent}
+
+/* Sparmodus: keine Unschärfe, feste Flächen (schaltet sich bei schwachen Geräten selbst ein) */
+.glas.spar .side,.glas.spar .pn,.glas.spar .held,.glas.spar .pokal,.glas.spar .dlg,.glas.spar .login .lbox,.glas.spar .wsp,.glas.spar .wfrei,.glas.spar .spo,.glas.spar .bkopf,.glas.spar .schleier{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.glas.spar .pn,.glas.spar .held,.glas.spar .rw,.glas.spar .li,.glas.spar .ep,.glas.spar .wsp,.glas.spar .wfrei,.glas.spar .wtk,.glas.spar .stp,.glas.spar .helfer,.glas.spar .zahlen div,.glas.spar .duo>div,.glas.spar .col,.glas.spar .dlg,.glas.spar .spo{background:var(--fest)!important;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.glas.spar .side{background:#17181f!important}.glas.spar.hell .side{background:#f4f6fb!important}
+.glas.spar .rotheld{background:linear-gradient(115deg,#c01826,#5a0a14)!important}
+.glas.spar .pokal{background:linear-gradient(125deg,#c20f1c,#52080e)!important}
+.glas.spar .schleier{background:rgba(5,5,10,.7)}.glas.spar.hell .schleier{background:rgba(60,70,100,.5)}
+.glas.spar .tk{box-shadow:none}.glas.spar .em{filter:none}
+.glas.spar .kachel{box-shadow:none}
+
+/* Nachträge */
+.glas .hundk{color:var(--tx)}.glas .hundk.knurrt{color:#fff}
+.glas .side button.plus,.glas.hell .side button.plus{background:linear-gradient(170deg,#ff4654,#c10f1d);border-color:rgba(255,140,146,.7);color:#fff;box-shadow:0 8px 20px rgba(240,40,55,.4),inset 0 1px 0 rgba(255,255,255,.4)}
+.glas.hell .kachel{border-color:rgba(120,130,160,.25)}
+.glas .side .ichk,.glas.hell .side .ichk{background:none;border:0;box-shadow:none}

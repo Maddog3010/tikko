@@ -8,8 +8,13 @@ from urllib.parse import parse_qs, urlsplit
 
 from nachrichten import HaFehler, Post, dienste, minuten, ruht
 
-VERSION = "3.2.0"
-NEU = ["Auf dem Titelbild steht jetzt ein kleiner Hinweis auf die GitHub-Sponsoren von Maddog3010. Tikko bleibt kostenlos und ohne Werbung.",
+VERSION = "3.3.0"
+NEU = ["Neue Glas-Optik: Karten wie aus Milchglas, farbige 3D-Symbole und runde Knöpfe. Unter Einstellungen, Darstellung wählst du pro Gerät zwischen Klassisch und Glas, dazu Hell oder Dunkel und vier Hintergründe.",
+       "Der Symbolkatalog hat jetzt 416 Symbole in 12 Bereichen, mit Suche, Zuletzt benutzt und Vorschlägen passend zum Titel. Bereits vergebene Symbole bleiben, wie sie sind.",
+       "Jede Karte hat einen feinen Rand in der Farbe der Person, und wer diese Woche etwas geschafft hat, bekommt einen Ring ums Gesicht.",
+       "Sparmodus ohne Unschärfe für ältere Tablets (er schaltet sich bei schwachen Geräten selbst ein) und ein Schalter für weniger Bewegung.",
+       "Das Wandtablet bekommt in der Glas-Optik größere Kacheln. Es folgt der Optik, die du an diesem Gerät eingestellt hast.",
+       "Auf dem Titelbild steht ein kleiner Hinweis auf die GitHub-Sponsoren von Maddog3010. Tikko bleibt kostenlos und ohne Werbung.",
        "Das Wandtablet von Strom & Wärme kann Tikko zeigen: Kinder erledigen ihre Aufgaben ohne PIN, Eltern schauen mit PIN nach und haken ab.",
        "Einkaufsliste für alle, auch am Wandtablet in der Küche.",
        "Tauschen und Helfen: Ein Ticket abgeben, gegen ein anderes tauschen oder jemanden zur Hilfe holen. Wer hilft, bekommt Knochen.",
@@ -142,7 +147,7 @@ def tag_(v):
 
 
 def symbol(v):
-    if not isinstance(v, str) or not re.fullmatch(r"[0-9a-f-]{4,24}", v) or not os.path.isfile(os.path.join(WEB, "img", "e", v + ".webp")):
+    if not isinstance(v, str) or not re.fullmatch(r"[0-9a-f-]{4,24}", v) or not any(os.path.isfile(os.path.join(WEB, "img", o, v + ".webp")) for o in ("e", "g")):
         raise Fehler("Dieses Symbol gibt es nicht.")
     return v
 
@@ -483,7 +488,7 @@ class Tikko:
             self.db.execute("UPDATE person SET dienst=? WHERE id=?", (dn, pid))
             if not dn:
                 self.db.execute("DELETE FROM nachricht WHERE person=?", (pid,))
-        if d.get("thema") in ("dunkel", "hell"):
+        if d.get("thema") in ("dunkel", "hell", "auto"):
             self.db.execute("UPDATE person SET thema=? WHERE id=?", (d["thema"], pid))
         if d.get("pin") or (d.get("pin_weg") is True and f[1] == "kind"):
             if pid == ich["id"] and not self.pin_ok(p, d.get("pin_alt")):
@@ -1497,6 +1502,8 @@ class Anfrage(BaseHTTPRequestHandler):
         if p == "/":
             p = "/index.html"
         voll = os.path.realpath(os.path.join(WEB, p.lstrip("/")))
+        if p.startswith("/img/e/") and not os.path.isfile(voll):
+            voll = os.path.realpath(os.path.join(WEB, "img", "g", p[7:]))  # neue Symbole gibt es nur in 3D; ältere Geräte und Strom & Wärme fragen weiter nach /img/e/
         if "\0" in p or not voll.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(voll):
             return self.aus(404, "Nicht gefunden".encode(), "text/plain; charset=utf-8")
         with open(voll, "rb") as f:

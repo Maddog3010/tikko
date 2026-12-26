@@ -39,6 +39,20 @@ Tikko am Tablet öffnen, anmelden und unter Einstellungen „Dieses Gerät als W
 - **Familienrat:** Themen sammeln, Wochenrückblick ansehen, den Rat abschließen. Tag und Uhrzeit stellen die Eltern unter Einstellungen ein; Tikko erinnert alle am Ratstag.
 - **Jahreszeiten:** Die Bulldogge trägt Mütze, Schal, Blume, Sonnenbrille oder Blatt, dazu schneit oder blüht es leise. Die Eltern können es abschalten.
 
+## Darstellung
+
+Unter Einstellungen, Darstellung, wählt jedes Gerät für sich:
+
+- **Optik:** Klassisch (schlicht und schnell) oder Glas (Milchglas, farbige 3D-Symbole, runde Knöpfe, Personenfarben als Kartenrand, Ring ums Gesicht für die Wochenleistung).
+- **Helligkeit:** Automatisch (folgt dem Gerät), Dunkel oder Hell. Das gilt je Person.
+- **Hintergrund** der Glas-Optik: Glut, Aurora, Abend oder Ruhig.
+- **Sparmodus:** Ohne Unschärfe, für ältere Tablets. Automatisch schaltet er sich bei schwachen Geräten oder Browsern ohne Unschärfe selbst ein.
+- **Weniger Bewegung:** Keine Animationen, kein Schnee und kein Blütenregen.
+
+Ein Wandtablet folgt der Optik, die an diesem Gerät eingestellt ist. Stell sie also ein, bevor du es zum Wandtablet machst.
+
+Der **Symbolkatalog** hat 416 Symbole in 12 Bereichen, mit Suche, „Zuletzt benutzt“ und Vorschlägen passend zum Titel. Die Symbole sind Fluent Emoji von Microsoft (MIT-Lizenz), die deutschen Namen stammen aus Unicode CLDR.
+
 ## Tickets aus Home Assistant
 
 Unter Einstellungen, Tickets aus Home Assistant, einen Schlüssel erzeugen. Er wird nur einmal angezeigt, zusammen mit fertigem YAML für die `configuration.yaml`. Beispiel für den Aufruf:

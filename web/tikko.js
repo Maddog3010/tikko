@@ -1,14 +1,24 @@
 import { SYM } from './symbole.js';
 import { hund, schmuck } from './hund.js';
+import { KATALOG } from './katalog.js';
 
 /* ---------- Grundlagen ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (n, g = 18, w = 2) => { const voll = n.endsWith('!'); return `<svg class="ic" width="${g}" height="${g}" viewBox="0 0 24 24" aria-hidden="true" ${voll ? 'fill="currentColor"' : `fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`}>${SYM[n]}</svg>`; };
-const em = (c, g) => `<img class="em" src="/img/e/${esc(c)}.webp" width="${g}" height="${g}" alt="" draggable="false">`;
-const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const merke = { les(k) { try { return localStorage.getItem('tikko.' + k); } catch { return null; } }, setz(k, v) { try { localStorage.setItem('tikko.' + k, v); } catch { /* privater Modus */ } } };
-
+/* Optik: gilt pro Gerät (localStorage), nicht pro Person. */
+const ALT = new Set('1f319 1f321-fe0f 1f326-fe0f 1f333 1f337 1f33b 1f33f 1f343 1f34e 1f355 1f35e 1f366 1f36a 1f372 1f373 1f37d-fe0f 1f37f 1f381 1f382 1f383 1f384 1f388 1f389 1f392 1f3a1 1f3a2 1f3a7 1f3a8 1f3ac 1f3ae 1f3af 1f3b2 1f3b8 1f3c6 1f3ca 1f3d6-fe0f 1f3e0 1f3eb 1f408 1f415 1f420 1f431 1f436 1f438 1f439 1f43c 1f451 1f455 1f45f 1f466 1f467 1f468 1f468-200d-1f9b0 1f468-200d-1f9b2 1f469 1f469-200d-1f9b0 1f474 1f475 1f476 1f47d 1f489 1f48c 1f4a1 1f4a7 1f4a8 1f4ac 1f4b6 1f4b8 1f4bb 1f4c4 1f4c5 1f4da 1f4dd 1f4de 1f4e6 1f4ee 1f4f1 1f4f7 1f4fa 1f50b 1f50c 1f511 1f512 1f525 1f527 1f528 1f52a 1f5a8-fe0f 1f5bc-fe0f 1f5d1-fe0f 1f697 1f6aa 1f6b2 1f6b4 1f6bd 1f6bf 1f6c1 1f6cb-fe0f 1f6cd-fe0f 1f6cf-fe0f 1f6d2 1f6e0-fe0f 1f6f4 1f6f5 1f916 1f91d 1f947 1f95b 1f977 1f981 1f984 1f989 1f98a 1f996 1f9b4 1f9b7 1f9d1 1f9d4 1f9e6 1f9ea 1f9ef 1f9f0 1f9f8 1f9f9 1f9fa 1f9fc 1f9fd 1fa7a 1fa84 1fa91 1fa9c 1fa9f 1faa3 1faab 1fab4 23f0 2615 267b-fe0f 26bd 26fa 2702-fe0f 2708-fe0f 2709-fe0f 2744-fe0f 2764-fe0f 2b50'.split(' '));      // Symbole, die es auch flach gibt
+const HINTERGRUENDE = [['glut', 'Glut'], ['aurora', 'Aurora'], ['abend', 'Abend'], ['ruhig', 'Ruhig']];
+const OPT = { glas: false, bg: 'glut', spar: 'auto', ruhe: false };
+const optikLesen = () => { OPT.glas = merke.les('optik') === 'glas'; OPT.bg = HINTERGRUENDE.some(h => h[0] === merke.les('bg')) ? merke.les('bg') : 'glut'; OPT.spar = ['an', 'aus'].includes(merke.les('spar')) ? merke.les('spar') : 'auto'; OPT.ruhe = merke.les('ruhe') === '1'; };
+optikLesen();
+const schwach = () => matchMedia('(prefers-reduced-transparency: reduce)').matches || !(CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)')) || (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2;
+const ruhigQ = matchMedia('(prefers-reduced-motion: reduce)'), hellQ = matchMedia('(prefers-color-scheme: light)');
+const ruhig = () => ruhigQ.matches || OPT.ruhe;
+hellQ.addEventListener?.('change', () => { if (S) zeichne(); });
+const bildpfad = c => OPT.glas || !ALT.has(c) ? `/img/g/${c}.webp` : `/img/e/${c}.webp`;
+const em = (c, g, faul) => `<img class="em" src="${esc(bildpfad(c))}" width="${g}" height="${g}" alt="" draggable="false"${faul ? ' loading="lazy" decoding="async"' : ''}>`;
 let S = null;                       // Zustand vom Server
 const A0 = () => ({ seite: 'start', person: null, suche: '', trophaee: null, ek: '', th: '', rn: '' });
 let A = A0();
@@ -20,13 +30,6 @@ const SPALTEN = [['neu', 'Neu'], ['angenommen', 'Angenommen'], ['arbeit', 'In Ar
 const EILIG = ['Hat Zeit', 'Diese Woche', 'Brennt'];
 const FARBEN = ['#4C93FF', '#FF5FA8', '#A57BFF', '#2CCB93', '#FF8A3D', '#F2C335', '#35C9DC', '#FF5A5A'];
 const GESICHTER = '1f468 1f469 1f467 1f466 1f9d1 1f475 1f474 1f476 1f9d4 1f468-200d-1f9b0 1f469-200d-1f9b0 1f468-200d-1f9b2 1f436 1f431 1f98a 1f43c 1f981 1f984 1f916 1f47d 1f438 1f989 1f996 1f977'.split(' ');
-const BILDER = {
-  Reparieren: '1f527 1f528 1f9f0 1f4a7 1f4a1 1f50c 1f50b 1faab 1f6bf 1f6bd 1f6c1 1f6aa 1fa9f 1f512 1f511 1f9ef 1f321-fe0f 1f4a8 1fa9c 1f4fa 1f4bb 1f4f1 1f5a8-fe0f',
-  Haushalt: '1f9f9 1f9fd 1faa3 1f9fc 1f9fa 1f5d1-fe0f 267b-fe0f 1f6d2 1f6cd-fe0f 1f4e6 1f455 1f9e6 1f45f 1f6cf-fe0f 1f6cb-fe0f 1fa91 1f5bc-fe0f 1f3e0',
-  'Küche und Garten': '1f373 1f372 1f37d-fe0f 1f36a 1f382 1f355 1f366 1f34e 1f95b 1f35e 2615 1f52a 1fab4 1f33f 1f337 1f33b 1f333 1f343 2744-fe0f 1f326-fe0f',
-  'Tiere und Fahrzeuge': '1f415 1f408 1f439 1f420 1f9b4 1f697 1f6b2 1f6f4 1f6f5',
-  'Familie und Freizeit': '2b50 1fa84 1f4c5 23f0 1f48c 2709-fe0f 1f4ee 1f4dd 1f4c4 1f4de 1f4ac 1f4b6 1f3eb 1f4da 1f392 1f9f8 1f3a8 1f3b8 26bd 1f3ae 1f3b2 1f3a7 1f37f 1f3ac 1f319 26fa 1f3a1 1f3a2 1f3ca 1f3d6-fe0f 2708-fe0f 1f381 1f388 1f384 1f389 1f383 1fa7a 1f489 1f9b7 2702-fe0f 1f4f7 2764-fe0f',
-};
 // Das Symbol wird aus dem Titel geraten, bis jemand selbst eines wählt.
 const RATEN = [['müll|tonne|abfall|gelber sack|wertstoff', '1f5d1-fe0f'], ['weihnachtsbaum|tannenbaum|christbaum', '1f384'], ['geschenk', '1f381'], ['plätzchen|keks', '1f36a'], ['kuchen|torte|geburtstag', '1f382'], ['wasserhahn|tropf|wasser|undicht', '1f4a7'],
   ['lampe|licht|birne|leuchte', '1f4a1'], ['batterie|akku', '1faab'], ['rauchmelder|feuerlösch', '1f9ef'], ['steckdose|strom|kabel|ladegerät', '1f50c'], ['dusche', '1f6bf'], ['toilette|klo\\b|wc', '1f6bd'], ['badewanne|bad ', '1f6c1'], ['rad\\b|fahrrad|kette', '1f6b2'],
@@ -34,7 +37,16 @@ const RATEN = [['müll|tonne|abfall|gelber sack|wertstoff', '1f5d1-fe0f'], ['wei
   ['rasen|hecke|garten|laub|baum', '1f333'], ['heizung|thermostat|temperatur', '1f321-fe0f'], ['filter|lüft|abzug', '1f4a8'], ['schlüssel', '1f511'], ['tür', '1f6aa'], ['fenster', '1fa9f'], ['bett|bezieh', '1f6cf-fe0f'], ['schrank|regal|aufbau|montier', '1f9f0'], ['hund|gassi', '1f415'], ['katze', '1f408'], ['hamster|meerschwein|kaninchen', '1f439'],
   ['einkauf|kaufen|besorgen|milch|brot', '1f6d2'], ['zahnarzt|zahn', '1f9b7'], ['arzt|impf|apotheke', '1fa7a'], ['friseur', '2702-fe0f'], ['schule|hausaufgabe|lernen', '1f392'], ['buch|bücher|bücherei', '1f4da'], ['anruf|telefon', '1f4de'], ['rechnung|bezahl|überweis', '1f4b6'], ['steuer|formular|antrag|unterschr', '1f4c4'],
   ['drucker', '1f5a8-fe0f'], ['computer|pc\\b|laptop|update', '1f4bb'], ['handy', '1f4f1'], ['fernseher|tv\\b', '1f4fa'], ['kochen|essen|mittag|abendbrot', '1f372'], ['tisch', '1f37d-fe0f'], ['spielzeug|spielsachen', '1f9f8'], ['zimmer', '1f9f8'], ['schuh', '1f45f'], ['schnee|winter|streuen', '2744-fe0f'], ['urlaub|koffer|reise', '2708-fe0f']];
-const rate = (titel, kat) => { const t = ' ' + titel.toLowerCase() + ' '; return (RATEN.find(([m]) => new RegExp(m).test(t)) || [])[1] || KAT.find(k => k[0] === kat)?.[2] || '1f4ac'; };
+/* Katalog: Namen und Suchwörter in Kleinschrift, ohne Umlaut-Probleme */
+const klein = x => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+const NAMEN = new Map(), WOERTER = [];
+for (const [, l] of KATALOG) for (const [c, n, t] of l) { NAMEN.set(c, n); WOERTER.push([c, klein(n + ' ' + t).split(/[^a-z0-9]+/).filter(Boolean), klein(n + ' ' + t)]); }
+/* Passende Symbole zu einem Titel: ganzes Wort (3), Wortanfang (1), Titelwort beginnt mit Symbolwort wie bei Fahrrädern (2) */
+function passend(titel, n = 8, min = 1) {
+  const tw = klein(titel).split(/[^a-z0-9]+/).filter(w => w.length >= 3); if (!tw.length) return [];
+  return WOERTER.map(([c, ws]) => { let pk = 0; for (const t of tw) for (const w of ws) { const z = w === t ? 3 : w.length >= 4 && t.startsWith(w) ? 2 : t.length >= 4 && w.startsWith(t) ? 1 : 0; if (z > pk) pk = z; } return [c, pk]; }).filter(x => x[1] >= min).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
+}
+const rate = (titel, kat) => { const t = ' ' + titel.toLowerCase() + ' '; return (RATEN.find(([m]) => new RegExp(m).test(t)) || [])[1] || passend(titel, 1, 2)[0] || KAT.find(k => k[0] === kat)?.[2] || '1f4ac'; };
 
 const wm = g => `<span class="wm" style="font-size:${g}px" role="img" aria-label="Tikko">Tikk<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="23.5" fill="none" stroke="#F5222F" stroke-width="13" stroke-linecap="round" stroke-dasharray="122 200" transform="rotate(-28 30 30)"/><path d="M21 27l9 10L55 8" fill="none" stroke="#F5222F" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 const muster = `<svg class="muster" viewBox="0 0 700 220" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${[70, 40, 100, 130, 40, 100, 70, 40, 130, 70, 40, 100, 70].map((y, j) => { const x = 20 + j * 52; return `<path d="M${x} 220V${y + 40}L${x + 26} ${y + 12}V${y}"/><circle cx="${x + 26}" cy="${y - 5}" r="5"/>`; }).join('')}</svg>`;
@@ -101,7 +113,9 @@ const stimmung = () => [...meine(), ...freie()].some(heiss) ? 'knurrt' : meine()
 const mz = (n, e, m) => `${n} ${n === 1 ? e : m}`;
 
 /* ---------- Bausteine ---------- */
-const av = (p, g = 28) => p ? `<span class="av" style="--c:${esc(p.farbe)};width:${g}px;height:${g}px" title="${esc(p.name)}">${em(p.bild, Math.round(g * .84))}</span>` : `<span class="av frei" style="width:${g}px;height:${g}px"></span>`;
+const av0 = (p, g) => p ? `<span class="av" style="--c:${esc(p.farbe)};width:${g}px;height:${g}px" title="${esc(p.name)}">${em(p.bild, Math.round(g * .84))}</span>` : `<span class="av frei" style="width:${g}px;height:${g}px"></span>`;
+/* Glas-Optik: Wer diese Woche etwas geschafft hat, bekommt einen Ring um das Gesicht. */
+const av = (p, g = 28) => { if (!OPT.glas || !p || g < 36 || !p.woche) return av0(p, g); const a = p.woche / (p.woche + (p.offen || 0)); return `<span class="avr" style="--c:${esc(p.farbe)};--fo:${a.toFixed(2)};width:${g}px;height:${g}px" title="${esc(p.name)}: ${p.woche} diese Woche geschafft">${av0(p, g - 9)}</span>`; };
 function ring(p, g) {
   const r = g / 2 - 4, u = 2 * Math.PI * r, ges = p.woche + p.offen, a = ges ? p.woche / ges : 0;
   return `<span class="ring" style="width:${g}px;height:${g}px"><svg width="${g}" height="${g}" aria-hidden="true"><circle class="grund" cx="${g / 2}" cy="${g / 2}" r="${r}"/>${a ? `<circle cx="${g / 2}" cy="${g / 2}" r="${r}" fill="none" stroke="${esc(p.farbe)}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${u * a} ${u}" transform="rotate(-90 ${g / 2} ${g / 2})"/>` : ''}</svg>${av(p, g - 18)}</span>`;
@@ -115,7 +129,7 @@ const btn = (a, text, art = '', mehr = '') => `<button type="button" class="btn 
 function karte(t, fuss, klasse = '') {
   const p = person(t.wer), ok = t.schritte.filter(s => s.ok).length;
   const f = fuss || `<span class="wer">${av(p, 24)}${p ? esc(p.name) : 'noch frei'}</span><span class="${heiss(t) ? 'heiss' : ''}">${t.eilig === 2 && t.status !== 'fertig' ? ic('flame!', 14) : ''}${esc(frist(t))}</span>`;
-  return `<article class="tk ${klasse} ${heiss(t) ? 'ishot' : ''} ${t.status === 'fertig' ? 'isok' : ''}" data-id="${t.id}" ${klasse.includes('zieh') ? 'draggable="true"' : ''}>
+  return `<article class="tk ${klasse} ${heiss(t) ? 'ishot' : ''} ${t.status === 'fertig' ? 'isok' : ''}" style="--pf:${esc(p?.farbe || '#8B909B')}" data-id="${t.id}" ${klasse.includes('zieh') ? 'draggable="true"' : ''}>
 <button type="button" class="tkauf" data-a="ticket" data-id="${t.id}"><span class="kachel">${em(t.bild, 38)}</span><span class="tt">${esc(t.titel)}</span>
 <span class="tz">${t.schritte.length ? `<span>${ic('check', 13, 3)}${ok}/${t.schritte.length}</span>` : ''}${t.foto ? ic('camera', 14) : ''}${herzZahl(t) ? `<span class="hz1">${ic('heart!', 13)}${herzZahl(t)}</span>` : ''}${t.nur_gross ? `<span title="Nur für Erwachsene">${ic('lock', 14)}</span>` : ''}</span></button>
 <div class="perf"></div><div class="tf">${f}</div></article>`;
@@ -124,12 +138,15 @@ const zeile = (t, rechts = ic('chevron-right', 18), unter) => `<button type="but
 
 /* ---------- Seiten ---------- */
 const NAV = [['start', 'home', 'Start'], ['board', 'layout-kanban', 'Tickets'], ['einkauf', 'shopping-cart', 'Einkauf'], ['rat', 'users', 'Familienrat'], ['preise', 'trophy', 'Trophäen'], ['mehr', 'settings', 'Einstellungen']];
+const NAV3D = { start: '1f3e0', board: '1f4cb', einkauf: '1f6d2', rat: '1f46a', preise: '1f3c6', mehr: '2699-fe0f' };
 const kopf = (h, s, rechts = '') => `<header class="top"><div><h1>${h}</h1><p>${s}</p></div><div class="tr">${rechts}${btn('neu', ic('plus', 18, 2.6) + '<span>Neues Ticket</span>', 'rot neu')}</div></header>`;
 
 function zeichne() {
   schmuck.art = S.saison ? saison().schmuck : null;
-  document.body.classList.toggle('hell', S.ich ? ich().thema === 'hell' : false); document.body.classList.toggle('wand', !!S.tablet);
-  document.querySelector('meta[name=theme-color]').content = document.body.classList.contains('hell') ? '#E9EBEF' : '#0E0F12';
+  const th = S.ich ? ich().thema : null, k = document.body.classList;
+  k.toggle('hell', th === 'hell' || (th === 'auto' && hellQ.matches)); k.toggle('wand', !!S.tablet);
+  k.toggle('glas', OPT.glas); k.toggle('spar', OPT.glas && (OPT.spar === 'an' || (OPT.spar === 'auto' && schwach()))); k.toggle('ruhe', ruhig()); document.body.dataset.bg = OPT.bg;
+  document.querySelector('meta[name=theme-color]').content = k.contains('hell') ? (OPT.glas ? '#E9EDF5' : '#E9EBEF') : OPT.glas ? '#0B0B10' : '#0E0F12';
   const fokus = fokusMerken();
   if (S.einrichten) $('#app').innerHTML = einrichtung();
   else if (S.tablet) $('#app').innerHTML = W.schlaf ? wandRuhe() : wand();
@@ -138,7 +155,7 @@ function zeichne() {
     const z = zuPruefen().length + bitten().length + (gross() ? S.einloesungen.filter(e => e.status === 'offen').length : 0);
     const ro = document.querySelector('.cols')?.scrollLeft;
     $('#app').innerHTML = `<div class="huelle"><nav class="side" aria-label="Bereiche"><span class="marke"><img src="/img/kopf.webp" alt="" width="48" height="48">${wm(23)}</span>
-${NAV.map(([s, i, n]) => { const an = A.seite === s || (s === 'board' && A.seite === 'wdh'); return `<button type="button" class="${an ? 'on' : ''}" data-a="seite" data-s="${s}" ${an ? 'aria-current="page"' : ''} title="${n}" aria-label="${n}">${ic(i, 23)}${s === 'start' && z ? `<i class="punkt">${z}</i>` : s === 'rat' && S.rat.dran ? '<i class="punkt">!</i>' : ''}</button>`; }).join('')}
+${NAV.map(([s, i, n]) => { const an = A.seite === s || (s === 'board' && A.seite === 'wdh'); return `<button type="button" class="${an ? 'on' : ''}" data-a="seite" data-s="${s}" ${an ? 'aria-current="page"' : ''} title="${n}" aria-label="${n}">${OPT.glas ? em(NAV3D[s], 38) : ic(i, 23)}${s === 'start' && z ? `<i class="punkt">${z}</i>` : s === 'rat' && S.rat.dran ? '<i class="punkt">!</i>' : ''}</button>`; }).join('')}
 <button type="button" class="plus" data-a="neu" aria-label="Neues Ticket">${ic('plus', 24, 2.6)}</button><button type="button" class="ichk" data-a="abmelden-frage" aria-label="Person wechseln" title="Person wechseln">${av(ich(), 44)}</button></nav>
 <main>${{ start: gross() ? start : startKind, board, wdh: wdhSeite, einkauf: einkaufSeite, rat: ratSeite, preise, mehr }[A.seite]()}</main></div>`;
     if (ro) document.querySelector('.cols')?.scrollTo(ro, 0);
@@ -289,7 +306,7 @@ function saison() {
 let schneeArt = null;
 function schnee() {
   const el = $('#saison'); if (!el) return;
-  const s = S.saison && !ruhig && (S.ich || S.tablet) && !(S.tablet && W.schlaf) ? saison() : null, art = s ? s.teile + (S.tablet ? 't' : '') : null;
+  const s = S.saison && !ruhig() && (S.ich || S.tablet) && !(S.tablet && W.schlaf) ? saison() : null, art = s ? s.teile + (S.tablet ? 't' : '') : null;
   if (art === schneeArt) return; schneeArt = art;
   el.className = s ? 'sa-' + s.teile : ''; if (!s) { el.innerHTML = ''; return; }
   const r = (i, a, b) => a + ((i * 7919 + 13) % 997) / 997 * (b - a);
@@ -318,10 +335,19 @@ function updateBox() {
   return abschnitt('Updates', `<div class="rq">${hund(u.zustand === 'fehler' ? 'wach' : u.neu || l ? 'wach' : 'froh', 62)}<div><b>${kopfz}</b><small>${u.zustand === 'laeuft' ? 'Das dauert etwa eine Minute. Tikko lädt sich danach selbst neu.' : `Installiert: ${esc(S.version)}. Zuletzt gesucht: ${esc(wann)}`}</small></div></div>${u.zustand === 'fehler' && u.meldung ? `<p class="warn">${esc(u.meldung)}</p>` : ''}${u.neu ? liste(u.neu.punkte) : `<details class="text"><summary>Neu in ${esc(S.version)}</summary>${liste(u.punkte)}</details>`}
 <label class="schalter"><input type="checkbox" data-f="u.auto" ${u.auto ? 'checked' : ''}><span>Neue Versionen nachts automatisch einspielen</span></label><div class="zwei">${u.neu ? btn('update', 'Jetzt einspielen', 'rot', `data-v="einspielen" ${l ? 'disabled' : ''}`) : ''}${btn('update', `${ic('refresh', 17)} Jetzt suchen`, 'rand2', `data-v="suchen" ${l ? 'disabled' : ''}`)}</div>`);
 }
+function darstellung() {
+  const th = ich().thema, sp = OPT.spar, hg = { glut: 'Rot und Blau', aurora: 'Grün und Violett', abend: 'Gold und Rot', ruhig: 'Einfarbig' };
+  const knopf = (a, v, an, text) => `<button type="button" class="${an ? 'on' : ''}" data-a="${a}" data-v="${v}" aria-pressed="${an}">${text}</button>`;
+  return abschnitt('Darstellung', `<div class="feld"><span class="fn">Optik</span><div class="optik">${[['klassisch', 'Klassisch', 'So wie bisher: schlicht und schnell.'], ['glas', 'Glas', 'Milchglas, farbige 3D-Symbole, runde Knöpfe.']].map(([v, n, u]) => `<button type="button" class="${(v === 'glas') === OPT.glas ? 'on' : ''}" data-a="optik" data-v="${v}" aria-pressed="${(v === 'glas') === OPT.glas}"><b>${n}</b><small>${u}</small></button>`).join('')}</div><small>Das gilt nur für dieses Gerät. Ein Wandtablet kann also Glas haben und der alte Laptop klassisch bleiben. Stell es am Gerät selbst ein, bevor du es zum Wandtablet machst.</small></div>
+<div class="feld"><span class="fn">Helligkeit</span><div class="seg">${[['auto', 'Automatisch'], ['dunkel', 'Dunkel'], ['hell', 'Hell']].map(([v, n]) => knopf('thema', v, th === v || (v === 'dunkel' && !['auto', 'hell'].includes(th)), n)).join('')}</div></div>
+${OPT.glas ? `<div class="feld"><span class="fn">Hintergrund</span><div class="bgw">${HINTERGRUENDE.map(([v, n]) => `<button type="button" class="bg-${v} ${OPT.bg === v ? 'on' : ''}" data-a="bg" data-v="${v}" aria-pressed="${OPT.bg === v}" aria-label="${n}: ${hg[v]}"><span>${n}</span></button>`).join('')}</div></div>
+<div class="feld"><span class="fn">Sparmodus</span><div class="seg">${[['auto', 'Automatisch'], ['an', 'An'], ['aus', 'Aus']].map(([v, n]) => knopf('spar', v, sp === v, n)).join('')}</div><small>Ohne Unschärfe hinter den Karten. Hilft auf älteren Tablets. Automatisch schaltet er sich bei schwachen Geräten selbst ein.</small></div>` : ''}
+${schalter('o.ruhe', OPT.ruhe, 'Weniger Bewegung: keine Animationen und kein Schnee oder Blütenregen')}`);
+}
 function mehr() {
   const p = ich();
-  return kopf('Einstellungen', gross() ? 'Profil, Familie und Haus.' : 'Dein Profil.') + `<div class="g gleich"><div class="sp">${abschnitt('Dein Profil', `<div class="rq">${av(p, 64)}<div><b class="gr">${esc(p.name)}</b><small>${p.rolle === 'eltern' ? 'Elternteil' : 'Kind'}</small></div>${btn('person', 'Bearbeiten', 'rand2', `data-id="${p.id}"`)}</div><div class="seg">${[['dunkel', 'moon', 'Dunkel'], ['hell', 'sun', 'Hell']].map(([v, i, n]) => `<button type="button" class="${p.thema === v ? 'on' : ''}" data-a="thema" data-v="${v}">${ic(i, 17)} ${n}</button>`).join('')}</div>${btn('abmelden-frage', ic('logout', 18) + ' Person wechseln', 'rand2 breit')}`)}
-${haBox()}${haTicketBox()}${urlaubEin()}${ratEin()}${saisonEin()}${tabletBox()}${abschnitt('Tikko als App', '<p class="text"><b>iPhone und iPad:</b> in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p><p class="text"><b>Android:</b> im Browser-Menü „Zum Startbildschirm hinzufügen“.</p>')}</div><div class="sp">${gross() ? abschnitt('Familie', leute().map(x => `<button type="button" class="li" style="--c:${esc(x.farbe)}" data-a="person" data-id="${x.id}">${av(x, 40)}<span class="lit"><b>${esc(x.name)}</b><small>${x.rolle === 'eltern' ? 'Elternteil' : 'Kind'}${x.pin ? '' : ', ohne PIN'}</small></span>${ic('pencil', 18)}</button>`).join('') + btn('person', ic('plus', 17) + ' Person hinzufügen', 'leise')) +
+  return kopf('Einstellungen', gross() ? 'Profil, Familie und Haus.' : 'Dein Profil.') + `<div class="g gleich"><div class="sp">${abschnitt('Dein Profil', `<div class="rq">${av(p, 64)}<div><b class="gr">${esc(p.name)}</b><small>${p.rolle === 'eltern' ? 'Elternteil' : 'Kind'}</small></div>${btn('person', 'Bearbeiten', 'rand2', `data-id="${p.id}"`)}</div>${btn('abmelden-frage', ic('logout', 18) + ' Person wechseln', 'rand2 breit')}`)}
+${darstellung()}${haBox()}${haTicketBox()}${urlaubEin()}${ratEin()}${saisonEin()}${tabletBox()}${abschnitt('Tikko als App', '<p class="text"><b>iPhone und iPad:</b> in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p><p class="text"><b>Android:</b> im Browser-Menü „Zum Startbildschirm hinzufügen“.</p>')}</div><div class="sp">${gross() ? abschnitt('Familie', leute().map(x => `<button type="button" class="li" style="--c:${esc(x.farbe)}" data-a="person" data-id="${x.id}">${av(x, 40)}<span class="lit"><b>${esc(x.name)}</b><small>${x.rolle === 'eltern' ? 'Elternteil' : 'Kind'}${x.pin ? '' : ', ohne PIN'}</small></span>${ic('pencil', 18)}</button>`).join('') + btn('person', ic('plus', 17) + ' Person hinzufügen', 'leise')) +
     abschnitt('Räume', `<div class="chips">${S.raeume.map(r => `<span>${esc(r)}<button type="button" data-a="raum-weg" data-v="${esc(r)}" aria-label="${esc(r)} entfernen">${ic('x', 15)}</button></span>`).join('')}</div><form class="zeilef" data-form="raum"><input data-f="raum" maxlength="40" placeholder="Neuer Raum" aria-label="Neuer Raum"><button class="btn rand2">Hinzufügen</button></form>`) +
     abschnitt('Sicherung', `<p class="text">Tikko sichert die Datenbank jede Nacht selbst und behält 14 Tage. Für eine Kopie samt Fotos außerhalb des Servers:</p><a class="btn rand2 breit" href="/api/sicherung" download>${ic('download', 18)} Sicherung herunterladen</a>`) : ''}${updateBox()}<p class="ver">Tikko ${esc(S.version)}, by Maddog3010</p></div></div>`;
 }
@@ -390,6 +416,18 @@ function zeichneModal(neu) {
 }
 const feld = (n, html, hilfe = '') => `<div class="feld"><span class="fn">${n}</span>${html}${hilfe ? `<small>${hilfe}</small>` : ''}</div>`;
 const wahl = (f, l, w) => `<div class="seg">${l.map(([v, n]) => `<button type="button" class="${String(w) === String(v) ? 'on' : ''}" data-a="setz" data-k="${f}" data-v="${esc(v)}" aria-pressed="${String(w) === String(v)}">${n}</button>`).join('')}</div>`;
+const bildBtn = (m, c) => `<button type="button" class="${m.von.bild === c ? 'on' : ''}" data-a="bild" data-v="${c}" title="${esc(NAMEN.get(c) || 'Symbol')}" aria-label="${esc(NAMEN.get(c) || 'Symbol')}">${em(c, 40, 1)}</button>`;
+const zuletztGelesen = () => { try { return JSON.parse(merke.les('zuletzt') || '[]').filter(c => typeof c === 'string' && (NAMEN.has(c) || ALT.has(c))); } catch { return []; } };
+const zuletzt = c => merke.setz('zuletzt', JSON.stringify([c, ...zuletztGelesen().filter(x => x !== c)].slice(0, 14)));
+function bildListe(m) {
+  const raster = l => `<div class="raster">${l.map(c => bildBtn(m, c)).join('')}</div>`, q = klein(m.bq || '').trim();
+  if (q) {
+    const ws = q.split(/\s+/), l = WOERTER.filter(([, , t]) => ws.every(w => t.includes(w))).map(x => x[0]);
+    return l.length ? raster(l) : `<p class="leer">Dazu gibt es kein Symbol. Versuch ein kürzeres Wort, zum Beispiel „Rad“ statt „Fahrradschlauch“.</p>`;
+  }
+  const kat = m.bk === 'alle' ? KATALOG : KATALOG.filter(k => k[0] === m.bk), pt = passend(m.von.titel || '', 8), zl = zuletztGelesen();
+  return (m.bk === 'alle' && pt.length ? `<h3>Passend zum Titel</h3>${raster(pt)}` : '') + (m.bk === 'alle' && zl.length ? `<h3>Zuletzt benutzt</h3>${raster(zl)}` : '') + kat.map(([n, l]) => `<h3>${esc(n)}<small>${l.length}</small></h3>${raster(l.map(x => x[0]))}`).join('');
+}
 const bildWahl = b => `<button type="button" class="kachel gross" data-a="bildwahl" aria-label="Symbol ändern">${em(b, 46)}<i>${ic('pencil', 13)}</i></button>`;
 const werWahl = (f, w, ng) => `<div class="werw"><button type="button" class="${w == null ? 'on' : ''}" data-a="setz" data-k="${f}" data-v="">${av(null, 46)}<span>Frei</span></button>${leute().filter(p => (gross() || p.id === S.ich) && !(ng && p.rolle === 'kind')).map(p => `<button type="button" class="${w === p.id ? 'on' : ''}" data-a="setz" data-k="${f}" data-v="${p.id}">${av(p, 46)}<span>${esc(p.name)}</span></button>`).join('')}</div>`;
 const schalter = (f, an, text) => `<label class="schalter"><input type="checkbox" data-f="${f}" ${an ? 'checked' : ''}><span>${text}</span></label>`;
@@ -433,7 +471,8 @@ ${feld('Beschreibung', `<textarea data-f="f.text" maxlength="2000" rows="3" aria
 ${f.id ? '' : feld('Schritte', `<textarea data-f="f.schritte" rows="3" placeholder="Ein Schritt pro Zeile" aria-label="Schritte">${esc(f.schritte)}</textarea>`)}` : btn('mehr-felder', `${ic('plus', 17)} Datum, ${g ? 'Knochen, ' : ''}Schritte, Beschreibung`, 'leise')}
 ${f.id ? '' : `<div class="mehrk"><label class="btn rand2">${ic('camera', 18)} ${m.foto ? 'Foto ist dabei' : 'Foto dazu'}<input type="file" accept="image/*" data-foto="neu" hidden></label></div>`}` };
   },
-  bild(m) { return { titel: 'Symbol aussuchen', html: Object.entries(BILDER).map(([n, l]) => `<h3>${n}</h3><div class="raster">${l.split(' ').map(b => `<button type="button" class="${m.von.bild === b ? 'on' : ''}" data-a="bild" data-v="${b}" aria-label="Symbol">${em(b, 40)}</button>`).join('')}</div>`).join('') }; },
+  bild(m) { return { titel: 'Symbol aussuchen', html: `<div class="bkopf"><label class="such">${ic('search', 18)}<input type="search" data-f="m.bq" value="${esc(m.bq)}" maxlength="40" placeholder="Symbol suchen, zum Beispiel Fahrrad" aria-label="Symbol suchen" autocomplete="off" enterkeyhint="search"></label>
+<div class="bkat" role="tablist">${['alle', ...KATALOG.map(k => k[0])].map(n => `<button type="button" class="${m.bk === n && !m.bq ? 'on' : ''}" data-a="bkat" data-v="${esc(n)}">${n === 'alle' ? 'Alle' : esc(n)}</button>`).join('')}</div></div><div class="bildliste">${bildListe(m)}</div>` }; },
   wdh(m) {
     const f = m.f;
     return { titel: f.id ? 'Wiederholung ändern' : 'Kommt immer wieder', fuss: (f.id ? btn('wdh-weg', ic('trash', 18), 'rand2 gross', 'aria-label="Wiederholung löschen"') : '') + btn('wdh-speichern', 'Speichern', 'rot gross breit'), html: `
@@ -529,7 +568,7 @@ async function verkleinern(datei) {
 const warte = ms => new Promise(r => setTimeout(r, ms));
 function funken(n, knochen) { return Array.from({ length: n }, (_, i) => { const a = Math.random() * 6.28, r = 120 + Math.random() * 170; return `<span class="fk ${knochen ? '' : 'fu'}" style="--x:${Math.cos(a) * r | 0}px;--y:${Math.sin(a) * r - 60 | 0}px;--r:${Math.random() * 500 - 250 | 0}deg;animation-delay:${.55 + i * .02}s;${knochen ? '' : `background:${FARBEN[i % 8]}`}">${knochen ? em('1f9b4', 40) : ''}</span>`; }).join(''); }
 async function abreissen(x, p, menge) {
-  if (ruhig) return toast(menge ? `Geschafft! ${mz(menge, 'Knochen', 'Knochen')} für ${p?.name || 'dich'}.` : 'Geschafft!');
+  if (ruhig()) return toast(menge ? `Geschafft! ${mz(menge, 'Knochen', 'Knochen')} für ${p?.name || 'dich'}.` : 'Geschafft!');
   feiert = true;
   $('#feier').innerHTML = `<div class="fs" data-a="feier-zu"><div class="abr"><div class="abr1">${em(x.bild, 84)}<b>${esc(x.titel)}</b></div><div class="abr2" style="--c:${esc(p?.farbe || '#2CCB93')}">${av(p, 34)}<b>${esc(p?.name || 'Geschafft')}</b></div>${funken(menge ? menge * 2 : 22, !!menge)}</div><div class="abrh">${hund('froh', 190)}<p>${menge ? `${kn('+' + menge, 28)}` : 'Geschafft!'}</p></div></div>`;
   navigator.vibrate?.([30, 120, 50]);
@@ -554,13 +593,20 @@ async function neues() {
 }
 
 /* ---------- Bedienung ---------- */
+/* Glas-Optik: kleines Konfetti, aber nur wenn jemand ein Ticket abgibt, nicht bei jedem Tipp. */
+function konfetti() {
+  if (ruhig()) return; const b = $('#feier'); if (!b) return; const f = ['#FF4654', '#FFD35A', '#46D9B0', '#7AA2FF', '#FF9EC7', '#fff'];
+  const e = document.createElement('div'); e.className = 'konf'; e.setAttribute('aria-hidden', 'true');
+  e.innerHTML = Array.from({ length: 26 }, (_, i) => `<i style="--x:${((i * 37) % 100) - 50}vw;--r:${(i * 83) % 360}deg;--d:${(.9 + (i % 5) * .12).toFixed(2)}s;background:${f[i % 6]}"></i>`).join('');
+  b.append(e); setTimeout(() => e.remove(), 1900);
+}
 async function ticketTun(id, tun, mehr = {}) {
   const t = ticket(id), p = person(t?.wer);
   const r = await tu('tun', { id, tun, ...mehr }); if (!r) return false;
   const m = M.at(-1); if (m?.typ === 'ticket' && m.id === id) { if (['loeschen'].includes(tun) || r.abgerissen) zu(); else verlaufLaden(m); }
   if (r.abgerissen) { const menge = p?.rolle === 'kind' ? t.knochen : 0; await abreissen(t, p, menge); neues(); }
   else if (tun === 'nehmen') toast('Gehört dir. Viel Erfolg!');
-  else if (tun === 'fertig') toast(gross() ? `${person(t.von)?.name || 'Jemand'} schaut noch nach.` : 'Super! Jetzt schaut noch jemand nach.');
+  else if (tun === 'fertig') { if (OPT.glas) konfetti(); toast(gross() ? `${person(t.von)?.name || 'Jemand'} schaut noch nach.` : 'Super! Jetzt schaut noch jemand nach.'); }
   else if (tun === 'nochmal') toast('Zurückgegeben.');
   return true;
 }
@@ -606,7 +652,7 @@ const AKT = {
   schritt: d => ticketTun(+d.id, 'schritt', { schritt: +d.v, ok: !!d.ok }), 'schritt-weg': d => ticketTun(+d.id, 'schritt_weg', { schritt: +d.v }),
   herz: d => ticketTun(+d.id, 'herzen', { herzen: ticket(+d.id)?.herzen[S.ich] === +d.v ? 0 : +d.v }),
   setz(d) { const m = oben(), k = d.k; let v = d.v; if (['eilig', 'knochen'].includes(k)) v = +v; if (k === 'wer') v = v ? +v : null; if (['als', 'an', 'gegen'].includes(k)) v = +v; if (k === 'an' || (k === 'art' && v !== 'tausch')) m.f.gegen = null; if (k === 'bis') v = v || null; m.f[k] = v; if (k === 'kat' && m.auto) m.f.bild = rate(m.f.titel, v); neuZ(); },
-  'mehr-felder'() { oben().mehr = true; neuZ(); }, bildwahl() { auf('bild', { von: oben().f }); }, bild(d) { const b = d.v; M.pop(); oben().f.bild = b; oben().auto = false; zeichneModal(false); },
+  'mehr-felder'() { oben().mehr = true; neuZ(); }, bildwahl() { auf('bild', { von: oben().f, bk: 'alle', bq: '' }); }, bild(d) { const b = d.v; zuletzt(b); M.pop(); oben().f.bild = b; oben().auto = false; zeichneModal(false); },
   async speichern() {
     const m = oben(), f = m.f, d = { ...f, nur_gross: !!f.nur_gross }; if (f.schritte !== undefined) d.schritte = zeilen(f.schritte); if (!f.kat) return toast('Bitte auswählen, was los ist.', true); if (!f.titel.trim()) { toast('Wie heißt das Ticket?', true); return $('[data-f="f.titel"]').focus(); }
     const r = await tu('ticket', d); if (!r) return;
@@ -621,6 +667,8 @@ const AKT = {
   async 'person-speichern'() { const f = { ...oben().f }; if (!f.pin) delete f.pin; if (await tu('person', f)) { zu(); toast('Gespeichert.'); } },
   'person-weg'() { const f = oben().f; frage(`${f.name} entfernen?`, 'Offene Tickets werden wieder frei. Erledigte Tickets bleiben im Archiv.', 'Entfernen', async () => { if (await tu('person-weg', { id: f.id })) zu(); }); },
   thema: d => tu('person', { id: S.ich, thema: d.v }),
+  optik(d) { merke.setz('optik', d.v); optikLesen(); schneeArt = null; zeichne(); }, bg(d) { merke.setz('bg', d.v); optikLesen(); zeichne(); }, spar(d) { merke.setz('spar', d.v); optikLesen(); zeichne(); },
+  bkat(d) { oben().bk = d.v; oben().bq = ''; neuZ(); },
   belohnung(d) { const b = S.belohnungen.find(x => x.id === +d.id); auf('belohnung', { f: b ? { ...b } : { titel: '', bild: '1f389', preis: 10 } }); },
   async 'belohnung-speichern'() { const f = oben().f; if (await tu('belohnung', { ...f, preis: ganz(f.preis) })) { zu(); toast('Gespeichert.'); } }, 'belohnung-weg': async () => { if (await tu('belohnung-weg', { id: oben().f.id })) zu(); },
   einloesen(d) { const b = S.belohnungen.find(x => x.id === +d.id); frage(`${b.titel}?`, `Das kostet ${b.preis} Knochen. Mama oder Papa bestätigen es noch.`, 'Ja, einlösen', async () => { if (await tu('einloesen', { id: b.id })) toast('Gewünscht! Jetzt muss es noch jemand bestätigen.'); }); },
@@ -641,11 +689,13 @@ let suchUhr;
 document.addEventListener('input', e => {
   const k = e.target.dataset.f; if (!k) return; const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value, m = oben();
   if (k === 'u.auto') { tu('update', { tun: v ? 'auto-an' : 'auto-aus' }); return; }
+  if (k === 'o.ruhe') { merke.setz('ruhe', v ? '1' : '0'); optikLesen(); schneeArt = null; zeichne(); return; }
+  if (k === 'm.bq') { m.bq = v; const l = $('.bildliste'); if (l) l.innerHTML = bildListe(m); document.querySelectorAll('.bkat .on').forEach(x => x.classList.toggle('on', !v)); return; }
   if (['ek', 'th', 'rn'].includes(k)) { A[k] = v; return; }
   if (k === 'suche') { A.suche = v; zeichne(); } else if (k === 'pin') { L.pin = v.replace(/\D/g, ''); L.fehler = ''; zeichne(); }
   else if (k.startsWith('e.')) { const [, i, n] = k.split('.'); if (i === 'beispiele') E.beispiele = v; else E.leute[i][n] = v; }
   else if (k === 'm.q') { m.q = v; clearTimeout(suchUhr); suchUhr = setTimeout(() => archivLaden(m), 200); } else if (k.startsWith('m.')) m[k.slice(2)] = v;
-  else if (k.startsWith('f.')) { const n = k.slice(2); m.f[n] = n === 'bis' ? v || null : v; if (n === 'titel' && m.auto) { const b = rate(v, m.f.kat); if (b !== m.f.bild) { m.f.bild = b; $('.titelz .kachel img').src = `/img/e/${b}.webp`; } } if (n === 'nur_gross') { if (m.f.nur_gross) { if (person(m.f.wer)?.rolle === 'kind') m.f.wer = null; if (m.f.leute) m.f.leute = m.f.leute.filter(p => person(p).rolle === 'eltern'); } neuZ(); } }
+  else if (k.startsWith('f.')) { const n = k.slice(2); m.f[n] = n === 'bis' ? v || null : v; if (n === 'titel' && m.auto) { const b = rate(v, m.f.kat); if (b !== m.f.bild) { m.f.bild = b; $('.titelz .kachel img').src = bildpfad(b); } } if (n === 'nur_gross') { if (m.f.nur_gross) { if (person(m.f.wer)?.rolle === 'kind') m.f.wer = null; if (m.f.leute) m.f.leute = m.f.leute.filter(p => person(p).rolle === 'eltern'); } neuZ(); } }
 });
 document.addEventListener('change', async e => {
   if (e.target.dataset.f?.startsWith('r.')) { const von = $('[data-f="r.von"]').value, bis = $('[data-f="r.bis"]').value; if (von && bis) tu('einstellungen', { ruhebild: { von, bis } }); return; }

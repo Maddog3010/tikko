@@ -8,8 +8,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from nachrichten import HaFehler, Post, dienste, minuten, ruht
 
-VERSION = "3.0.0"
-NEU = ["Einkaufsliste für alle, auch am Wandtablet in der Küche.",
+VERSION = "3.1.0"
+NEU = ["Das Wandtablet von Strom & Wärme kann Tikko zeigen: Kinder erledigen ihre Aufgaben ohne PIN, Eltern schauen mit PIN nach und haken ab.",
+       "Einkaufsliste für alle, auch am Wandtablet in der Küche.",
        "Tauschen und Helfen: Ein Ticket abgeben, gegen ein anderes tauschen oder jemanden zur Hilfe holen. Wer hilft, bekommt Knochen.",
        "Familienrat: Wochenrückblick, Wünsche, Themen sammeln und am Sonntag gemeinsam abhaken.",
        "Jahreszeiten: Die Bulldogge trägt Mütze, Sonnenbrille oder Blume, und draußen schneit oder blüht es mit.",
@@ -176,6 +177,7 @@ class Tikko:
         self.post = None
         self.versuche = {}
         self.ha_fehl = (0, 0)
+        self.tabsitz = {}
 
     # --- kleine Helfer ---
     def alle(self, sql, *a):
@@ -1080,8 +1082,8 @@ class Tikko:
         self.setze("hakey", {"hash": hashlib.sha256(k.encode()).hexdigest(), "seit": jetzt()})
         return {"schluessel": k}
 
-    def ha_ticket(self, kopf, d):
-        """Home Assistant legt per Zugangsschlüssel Tickets an. Wer den Schlüssel nicht kennt, kommt nicht weiter."""
+    def ha_pruefen(self, kopf):
+        """Prüft den Zugangsschlüssel von Home Assistant. Wer ihn nicht kennt, kommt nicht weiter."""
         n, bis = self.ha_fehl
         if bis > time.time():
             raise Fehler("Zu viele falsche Schlüssel. Bitte kurz warten.", 429)
@@ -1092,6 +1094,10 @@ class Tikko:
             self.ha_fehl = (n, time.time() + 60 if n % 5 == 0 else 0)
             raise Fehler("Der Schlüssel stimmt nicht.", 401)
         self.ha_fehl = (0, 0)
+
+    def ha_ticket(self, kopf, d):
+        """Home Assistant legt per Zugangsschlüssel Tickets an."""
+        self.ha_pruefen(kopf)
         quelle = wort(d, "quelle", 60, name="Die Quelle")
         if d.get("tun") == "weg":
             t = self.eins("SELECT * FROM ticket WHERE quelle=? AND status!='fertig' ORDER BY id DESC", quelle) if quelle else None
@@ -1129,6 +1135,91 @@ class Tikko:
         self.notiz(tid, None, "ha")
         self.melde_ticket(tid, {"id": 0, "name": "Home Assistant"}, True)
         return {"id": tid}
+
+    # --- Wandtablet in Strom & Wärme ---
+    def tab_zaehler(self, p):
+        """Kinder: ihre offenen Aufgaben. Eltern: was zum Nachschauen wartet."""
+        if p["rolle"] == "eltern":
+            return self.wert("SELECT COUNT(*) FROM ticket WHERE status='pruefen'")
+        return self.wert("SELECT COUNT(*) FROM ticket WHERE wer=? AND status IN ('angenommen','arbeit')", p["id"])
+
+    def tab_sitzung(self, d):
+        tok = d.get("token")
+        n = time.time()
+        for h in [h for h, v in self.tabsitz.items() if v[1] < n]:
+            del self.tabsitz[h]
+        h = hashlib.sha256(tok.encode()).hexdigest() if isinstance(tok, str) and len(tok) < 100 else ""
+        v = self.tabsitz.get(h)
+        p = self.eins("SELECT * FROM person WHERE id=? AND aktiv=1", v[0]) if v else None
+        if not p:
+            self.tabsitz.pop(h, None)
+            raise Fehler("Du wurdest abgemeldet.", 401)
+        v[1] = n + v[2]  # Jede Anfrage verlängert die Zeit bis zum Abmelden.
+        return h, p
+
+    def tab_darf(self, p, t):
+        """Kinder sehen nur ihre eigenen und noch freie Aufgaben. Eltern sehen alles."""
+        if p["rolle"] == "eltern":
+            return True
+        return t["wer"] == p["id"] or (t["wer"] is None and t["status"] == "neu" and not t["nur_gross"])
+
+    def tab_karte(self, p, t):
+        mein = t["wer"] == p["id"]
+        kann = []
+        if t["status"] == "neu" and not t["wer"]:
+            kann = ["nehmen"]
+        elif mein and t["status"] == "angenommen":
+            kann = ["start", "fertig", "schritt"]
+        elif mein and t["status"] == "arbeit":
+            kann = ["fertig", "schritt"]
+        elif t["status"] == "pruefen" and p["rolle"] == "eltern" and self.darf_pruefen(p, t):
+            kann = ["passt", "nochmal"]
+        return {"id": t["id"], "titel": t["titel"], "bild": t["bild"], "kat": t["kat"], "raum": t["raum"], "status": t["status"], "wer": t["wer"],
+                "wer_name": self.name(t["wer"]), "knochen": t["knochen"], "bis": t["bis"], "eilig": t["eilig"], "geaendert": t["geaendert"], "mein": mein, "kann": kann,
+                "schritte": [{"id": x["id"], "text": x["text"], "ok": x["ok"]} for x in self.alle("SELECT id,text,ok FROM schritt WHERE ticket=? ORDER BY id", t["id"])]}
+
+    def ha_tablet(self, kopf, d):
+        """Das Wandtablet in Strom & Wärme fragt Tikko. Jede Regel gilt hier auf dem Server, nicht nur auf dem Bildschirm."""
+        self.ha_pruefen(kopf)
+        tun = d.get("tun")
+        if tun == "stand":
+            return {"version": VERSION, "offen": self.wert("SELECT COUNT(*) FROM ticket WHERE status!='fertig'"),
+                    "nachschauen": self.wert("SELECT COUNT(*) FROM ticket WHERE status='pruefen'"),
+                    "personen": [{"id": p["id"], "name": p["name"], "rolle": p["rolle"], "bild": p["bild"], "farbe": p["farbe"], "pin": bool(p["pin"])}
+                                 for p in self.alle("SELECT * FROM person WHERE aktiv=1 ORDER BY id")]}
+        if tun == "anmelden":
+            p = self.eins("SELECT * FROM person WHERE id=? AND aktiv=1", zahl(d, "id", 1, 10**9))
+            if not p:
+                raise Fehler("Diese Person gibt es nicht.", 404)
+            if p["rolle"] == "eltern" and not p["pin"]:
+                raise Fehler(f"{p['name']} hat noch keine PIN. Bitte zuerst in Tikko eine PIN setzen.", 403)
+            if not self.pin_ok(p, d.get("pin")):
+                raise Fehler("Die PIN stimmt nicht.", 403)
+            dauer = zahl(d, "eltern_s" if p["rolle"] == "eltern" else "kind_s", 15, 900, 60 if p["rolle"] == "eltern" else 45) + 5
+            if len(self.tabsitz) >= 20:
+                self.tabsitz.pop(min(self.tabsitz, key=lambda h: self.tabsitz[h][1]))
+            tok = secrets.token_urlsafe(24)
+            self.tabsitz[hashlib.sha256(tok.encode()).hexdigest()] = [p["id"], time.time() + dauer, dauer]
+            return {"token": tok, "person": {"id": p["id"], "name": p["name"], "rolle": p["rolle"]}, "zaehler": self.tab_zaehler(p)}
+        h, p = self.tab_sitzung(d)
+        if tun == "abmelden":
+            self.tabsitz.pop(h, None)
+            return {}
+        if tun == "liste":
+            l = [self.tab_karte(p, t) for t in self.alle("SELECT * FROM ticket WHERE status!='fertig' ORDER BY eilig DESC, COALESCE(bis,'9999'), id")
+                 if self.tab_darf(p, t)]
+            return {"person": {"id": p["id"], "name": p["name"], "rolle": p["rolle"]}, "tickets": l, "zaehler": self.tab_zaehler(p)}
+        if tun == "aktion":
+            aktion_ = d.get("aktion")
+            if aktion_ not in ("nehmen", "start", "fertig", "schritt") + (("passt", "nochmal") if p["rolle"] == "eltern" else ()):
+                raise Fehler("Das geht am Wandtablet nicht.", 403)
+            t = self.ticket(d)
+            if not self.tab_darf(p, t):
+                raise Fehler("Diese Aufgabe gehört dir nicht.", 403)
+            erg = self.handeln(p, {k: d[k] for k in ("id", "schritt", "ok", "text") if k in d} | {"tun": aktion_})
+            self.notiz(t["id"], p["id"], "wand")
+            return {**erg, "zaehler": self.tab_zaehler(p)}
+        raise Fehler("Unbekannte Aktion.")
 
     def aufraeumen(self):
         """Einmal am Tag: Altes wegräumen."""
@@ -1428,7 +1519,7 @@ class Anfrage(BaseHTTPRequestHandler):
         u = urlsplit(self.path)
         roh = self.koerper(12 * 1024 * 1024 if u.path == "/api/foto" else 256 * 1024)
         # Eigener Kopf: fremde Webseiten können ihn ohne Freigabe nicht mitschicken.
-        if self.headers.get("X-Tikko") != "1" and u.path != "/api/ha-ticket":
+        if self.headers.get("X-Tikko") != "1" and u.path not in ("/api/ha-ticket", "/api/ha-tablet"):
             raise Fehler("Ungültige Anfrage.", 400)
         ich = self.ich()
         if u.path == "/api/foto":
@@ -1444,6 +1535,8 @@ class Anfrage(BaseHTTPRequestHandler):
         if not isinstance(d, dict):
             raise Fehler("Ungültige Anfrage.")
         name = u.path[5:] if u.path.startswith("/api/") else ""
+        if name == "ha-tablet":
+            return self.aus(200, {"ok": True, **tx(lambda: APP.ha_tablet(self.headers.get("Authorization", ""), d), d.get("tun") == "aktion")})
         if name == "ha-ticket":
             return self.aus(200, {"ok": True, **tx(lambda: APP.ha_ticket(self.headers.get("Authorization", ""), d))})
         if name in ("einrichten", "anmelden"):

@@ -133,7 +133,7 @@ try:
     alt = los(DA, 8129)
     try:
         old = K(8129); gleich(old.p('anmelden', id=1, pin='1234')[0], 200, 'alte Datenbank: Anmeldung'); z = old.z()
-        gleich((z['version'], [p['name'] for p in z['personen']], len(z['wdh']), len(z['belohnungen'])), ('3.0.0', ['Papa', 'Mama', 'Tim', 'Lena'], 1, 5), 'alte Daten sind da')
+        gleich((z['version'], [p['name'] for p in z['personen']], len(z['wdh']), len(z['belohnungen'])), (server.VERSION, ['Papa', 'Mama', 'Tim', 'Lena'], 1, 5), 'alte Daten sind da')
         gleich({'Altes Ticket', 'Blumen', 'Garage aufräumen', 'Fertiges'} <= {t['titel'] for t in z['tickets']}, True, 'alte Tickets'); gleich(z['einkauf'], {'liste': [], 'oft': []}, 'neue Tabellen leer'); gleich(z['rat']['themen'], [], 'Rat leer')
         gleich(all('quelle' in t for t in z['tickets']), True, 'neue Spalte'); gleich(old.p('einkauf', tun='neu', text='Salz')[0], 200, 'Neues geht'); nt = old.p('ticket', titel='Neu', kat='anderes', bild='1f4a7', wer=1)[1]['id']; gleich(old.p('bitte', ticket=nt, art='helfen', an=2)[0], 200, 'Hilfe in alter Datenbank')
     finally:

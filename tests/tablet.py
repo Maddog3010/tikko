@@ -41,7 +41,7 @@ try:
     # --- Start-Bild: Auswahl und Zähler, ohne Aufgaben ---
     A = T(papa, titel='Puppensachen', wer=3); B = T(papa, titel='Schreibtisch', wer=3); C = T(papa, titel='Tisch decken', wer=4); F = T(papa, titel='Frei für alle'); G = T(papa, titel='Nur Eltern', nur_gross=True)
     s = ha(dict(tun='stand'))[1]
-    gleich(s['version'], '3.1.0', 'Version'); gleich([(p['name'], p['pin']) for p in s['personen']], [('Papa', True), ('Mama', True), ('Tim', False), ('Lena', True)], 'Personen mit PIN-Hinweis')
+    gleich(s['version'], __import__('re').search(r'VERSION = "([^"]+)"', open('server.py').read()).group(1), 'Version'); gleich([(p['name'], p['pin']) for p in s['personen']], [('Papa', True), ('Mama', True), ('Tim', False), ('Lena', True)], 'Personen mit PIN-Hinweis')
     gleich(s['offen'], 5, 'Summe offener Aufgaben'); gleich('Puppensachen' in json.dumps(s), False, 'Start-Bild nennt keine Aufgaben'); gleich('pin' in json.dumps([x for x in s['personen']]) and 'salz' in json.dumps(s), False, 'Kein PIN-Hash im Start-Bild')
 
     # --- Anmelden ---

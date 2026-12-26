@@ -8,8 +8,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from nachrichten import HaFehler, Post, dienste, minuten, ruht
 
-VERSION = "3.1.0"
-NEU = ["Das Wandtablet von Strom & Wärme kann Tikko zeigen: Kinder erledigen ihre Aufgaben ohne PIN, Eltern schauen mit PIN nach und haken ab.",
+VERSION = "3.2.0"
+NEU = ["Auf dem Titelbild steht jetzt ein kleiner Hinweis auf die GitHub-Sponsoren von Maddog3010. Tikko bleibt kostenlos und ohne Werbung.",
+       "Das Wandtablet von Strom & Wärme kann Tikko zeigen: Kinder erledigen ihre Aufgaben ohne PIN, Eltern schauen mit PIN nach und haken ab.",
        "Einkaufsliste für alle, auch am Wandtablet in der Küche.",
        "Tauschen und Helfen: Ein Ticket abgeben, gegen ein anderes tauschen oder jemanden zur Hilfe holen. Wer hilft, bekommt Knochen.",
        "Familienrat: Wochenrückblick, Wünsche, Themen sammeln und am Sonntag gemeinsam abhaken.",

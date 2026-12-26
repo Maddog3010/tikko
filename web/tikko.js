@@ -357,10 +357,12 @@ async function wandTun(d) {
 /* ---------- Anmeldung und Einrichtung ---------- */
 let L = { wer: null, pin: '', fehler: '' };
 let E = null;
+const SPONSOR_URL = 'https://github.com/sponsors/Maddog3010';
+const sponsor = () => `<a class="spo" href="${SPONSOR_URL}" target="_blank" rel="noopener noreferrer">${ic('heart', 22, 2.2)}<span><b>Tikko ist kostenlos und ohne Werbung.</b><small>Es gefällt euch? Unterstützt Maddog3010 auf GitHub Sponsors.</small></span><i>Sponsor werden</i></a>`;
 function anmeldung() {
   const p = S.personen.find(x => x.id === L.wer);
   return `<div class="login">${muster}<div class="lbox"><img src="/img/logo.webp" alt="Maddog3010" width="170" height="170">${wm(62)}${p ? `<button type="button" class="zurueck" data-a="wer-zurueck">${ic('chevron-left', 20)} Andere Person</button>${av(p, 84)}<h1>Hallo ${esc(p.name)}</h1><form data-form="pin"><div class="pinp ${L.fehler ? 'nein' : ''}" aria-hidden="true">${Array.from({ length: Math.max(4, L.pin.length) }, (_, i) => `<i class="${i < L.pin.length ? 'on' : ''}"></i>`).join('')}</div><input class="pinf" data-f="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" value="${esc(L.pin)}" aria-label="PIN">
-<p class="fehler" role="alert">${esc(L.fehler)}</p><div class="tasten">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'weg', '0', 'ok'].map(x => `<button type="button" data-a="taste" data-v="${x}" class="${x === 'ok' ? 'ok' : ''}" aria-label="${x === 'weg' ? 'Löschen' : x === 'ok' ? 'Anmelden' : x}">${x === 'weg' ? ic('chevron-left', 24) : x === 'ok' ? ic('check', 24, 3) : x}</button>`).join('')}</div></form>` : `<h1>Wer bist du?</h1><div class="gesichter">${S.personen.map(x => `<button type="button" data-a="wer" data-id="${x.id}">${av(x, 92)}<b>${esc(x.name)}</b></button>`).join('')}</div>${L.fehler ? `<p class="fehler" role="alert">${esc(L.fehler)}</p>` : ''}`}</div></div>`;
+<p class="fehler" role="alert">${esc(L.fehler)}</p><div class="tasten">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'weg', '0', 'ok'].map(x => `<button type="button" data-a="taste" data-v="${x}" class="${x === 'ok' ? 'ok' : ''}" aria-label="${x === 'weg' ? 'Löschen' : x === 'ok' ? 'Anmelden' : x}">${x === 'weg' ? ic('chevron-left', 24) : x === 'ok' ? ic('check', 24, 3) : x}</button>`).join('')}</div></form>` : `<h1>Wer bist du?</h1><div class="gesichter">${S.personen.map(x => `<button type="button" data-a="wer" data-id="${x.id}">${av(x, 92)}<b>${esc(x.name)}</b></button>`).join('')}</div>${L.fehler ? `<p class="fehler" role="alert">${esc(L.fehler)}</p>` : ''}${p ? '' : sponsor()}`}</div></div>`;
 }
 async function anmelden() {
   if (beschaeftigt) return; beschaeftigt = true;

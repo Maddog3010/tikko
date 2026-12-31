@@ -16,7 +16,7 @@ Aufgaben, Einkauf und Familienrat an einem Ort. Die Kinder sammeln Knochen, alle
 ## Was Tikko kann
 
 - **Tickets auf einem Board.** Neu, Angenommen, In Arbeit, Nachschauen, Erledigt. Mit Foto, Schritten, Frist, Raum und einer Wichtigkeit, die bis „Brennt“ geht.
-- **Knochen und Belohnungen.** Kinder verdienen Knochen und lösen sie gegen Belohnungen ein, die die Eltern erlauben. Dazu 13 Trophäen und ein gemeinsames Familienziel.
+- **Knochen und Belohnungen.** Kinder verdienen Knochen und lösen sie gegen Belohnungen ein, die die Eltern erlauben. Für besonders gute Arbeit legen die Eltern bis zu 5 Bonus-Knochen obendrauf, mit einem Satz, warum. Dazu 13 Trophäen und ein gemeinsames Familienziel.
 - **Immer wieder.** Wiederkehrende Tickets wie „Mülltonne rausstellen“ legt Tikko von selbst an, auf Wunsch reihum. Im Urlaub pausieren sie.
 - **Einkaufsliste** für alle, im Laden abhaken.
 - **Tauschen und Helfen.** Ein Ticket abgeben, tauschen oder jemanden zur Hilfe holen.

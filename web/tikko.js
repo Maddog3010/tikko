@@ -375,7 +375,7 @@ for (const x of ['pointerdown', 'keydown']) document.addEventListener(x, () => {
 let wandUhr; addEventListener('resize', () => { if (S?.tablet) { clearTimeout(wandUhr); wandUhr = setTimeout(zeichne, 200); } });
 async function wandTun(d) {
   const t = ticket(d.id), p = person(t?.wer), r = await tu('tablet-tun', d); if (!r) return false;
-  if (r.abgerissen) { M = []; zeichneModal(false); await abreissen(t, p, p?.rolle === 'kind' ? t.knochen : 0); }
+  if (r.abgerissen) { M = []; zeichneModal(false); const b = p?.rolle === 'kind' ? d.bonus || 0 : 0; await abreissen(t, p, p?.rolle === 'kind' ? t.knochen + b : 0, { n: b, text: d.warum, von: person(d.als)?.name }); }
   else if (d.tun !== 'schritt') { M = []; zeichneModal(false); toast({ nehmen: `Gehört jetzt ${person(d.als).name}. Viel Erfolg!`, start: 'Viel Erfolg!', fertig: 'Super! Jetzt schaut noch jemand nach.' }[d.tun] || 'Erledigt.'); }
   return true;
 }
@@ -433,6 +433,10 @@ const werWahl = (f, w, ng) => `<div class="werw"><button type="button" class="${
 const schalter = (f, an, text) => `<label class="schalter"><input type="checkbox" data-f="${f}" ${an ? 'checked' : ''}><span>${text}</span></label>`;
 const VERL = { erstellt: 'hat das Ticket erstellt', genommen: 'hat es genommen', start: 'hat angefangen', abgegeben: 'hat es abgegeben', fertig: 'ist fertig', passt: 'hat es freigegeben', nochmal: 'möchte noch etwas geändert haben', geoeffnet: 'hat es wieder geöffnet', geaendert: 'hat es geändert', foto: 'hat ein Foto hinzugefügt', hilft: 'hilft dabei', wand: 'hat das am Wandtablet in Strom &amp; Wärme gemacht' };
 
+/* Bonus-Knochen: Eltern legen beim Nachschauen etwas obendrauf (nur wenn ein Kind das Ticket gemacht hat). */
+const BONUS_MAX = 5;
+const bonusDaten = () => { const m = oben(); return m?.bonus ? { bonus: m.bonus, warum: (m.warum || '').trim() } : {}; };
+const bonusBox = (m, t, p) => p?.rolle === 'kind' ? `<section class="bonusb"><h3>${em('1f9b4', 26)} Bonus-Knochen? <small>freiwillig</small></h3><p>Besonders gut gemacht? Dann lege etwas obendrauf.</p><div class="bchips">${Array.from({ length: BONUS_MAX + 1 }, (_, i) => `<button type="button" class="${(m.bonus || 0) === i ? 'on' : ''}" data-a="bonus" data-v="${i}" aria-pressed="${(m.bonus || 0) === i}">${i ? '+' + i : 'keiner'}</button>`).join('')}</div>${m.bonus ? `<input data-f="m.warum" value="${esc(m.warum || '')}" maxlength="200" placeholder="Warum? ${esc(p.name)} liest es" aria-label="Warum?"><p class="bsum">${esc(p.name)} bekommt <b>${t.knochen}</b> + <b>${m.bonus} Bonus</b> = <b>${t.knochen + m.bonus} Knochen</b></p>` : ''}</section>` : '';
 const DLG = {
   ticket(m) {
     const t = ticket(m.id) || m.alt; if (!t) return null;
@@ -442,7 +446,7 @@ const DLG = {
     if (mein && t.status === 'angenommen') k.push(btn('tun', 'Schon fertig', 'rand2 gross', `data-tun="fertig" ${id}`), btn('tun', 'Ich fang an', 'rot gross', `data-tun="start" ${id}`));
     if (mein && t.status === 'arbeit') k.push(btn('tun', 'Fertig melden', 'rot gross', `data-tun="fertig" ${id}`));
     if (mein && t.status === 'pruefen') k.push(btn('tun', 'Doch noch nicht fertig', 'rand2 gross', `data-tun="start" ${id}`));
-    if (t.pruefbar) k.push(btn('nochmal', 'Noch nicht ganz', 'rand2 gross', id), btn('tun', 'Passt so!', 'rot gross', `data-tun="passt" ${id}`));
+    if (t.pruefbar) k.push(btn('nochmal', 'Noch nicht ganz', 'rand2 gross', id), btn('tun', 'Passt so!' + (m.bonus && p?.rolle === 'kind' ? ` (+${m.bonus} Bonus)` : ''), 'rot gross', `data-tun="passt" ${id}`));
     if (t.status === 'fertig' && g && ticket(t.id)) k.push(btn('tun', 'Wieder öffnen', 'rand2 gross', `data-tun="oeffnen" ${id}`));
     const st = SPALTEN.findIndex(s => s[0] === t.status);
     return { titel: t.titel, fuss: k.join(''), html: `<div class="dk ${heiss(t) ? 'rotheld' : ''}">${muster}<div class="hglanz"></div>${t.foto ? `<a class="dfoto" href="/foto/${esc(t.foto)}" target="_blank" rel="noopener"><img src="/foto/${esc(t.foto)}" alt="Foto zum Ticket"></a>` : em(t.bild, 124)}<span class="pill">${t.eilig === 2 ? ic('flame!', 15) + ' Brennt' : esc(SPALTEN[st][1])}</span><span class="nr">Nr. ${t.id}</span></div>
@@ -450,10 +454,10 @@ const DLG = {
 <div class="duo"><div>${av(p, 40)}<p><small>macht es</small>${p ? esc(p.name) : 'noch frei'}</p></div><div>${w ? av(w, 40) : `<span class="av tik">${ic(t.quelle ? 'home' : 'repeat', 20)}</span>`}<p><small>${w ? 'wünscht es sich' : 'von selbst'}</small>${w ? esc(w.name) : t.quelle ? 'Home Assistant' : 'Immer wieder'}</p></div></div>
 ${t.helfer.length ? `<p class="helfer">${ic('users', 17)} <span>Hilft dabei: ${t.helfer.map(h => esc(person(h)?.name)).join(', ')}</span>${t.helfer.map(h => av(person(h), 26)).join('')}</p>` : ''}${frageZeile(t)}
 <div class="infos">${t.bis ? `<span class="${heiss(t) ? 'heiss' : ''}">${ic('calendar', 17)} ${esc(frist(t))}</span>` : ''}${t.raum ? `<span>${ic('map-pin', 17)} ${esc(t.raum)}</span>` : ''}${t.knochen && (!p || p.rolle === 'kind') ? `<span>${em('1f9b4', 18)} ${t.knochen}${p ? '' : ' für Kinder'}</span>` : ''}${t.nur_gross ? `<span>${ic('lock', 17)} nur Erwachsene</span>` : ''}</div>
-${t.text ? `<p class="text umbruch">${esc(t.text)}</p>` : ''}
+${t.pruefbar ? bonusBox(m, t, p) : ''}${t.text ? `<p class="text umbruch">${esc(t.text)}</p>` : ''}
 ${t.schritte.length || sd ? `<h3>Schritte${t.schritte.length ? ` <small>${t.schritte.filter(s => s.ok).length} von ${t.schritte.length}</small>` : ''}</h3>${t.schritte.map(s => `<div class="stp"><button type="button" class="hak ${s.ok ? 'on' : ''}" data-a="schritt" ${id} data-v="${s.id}" data-ok="${s.ok ? '' : 1}" ${sd ? '' : 'disabled'} aria-pressed="${!!s.ok}"><i>${s.ok ? ic('check', 15, 3.4) : ''}</i><span>${esc(s.text)}</span></button>${aend ? `<button type="button" class="nur" data-a="schritt-weg" ${id} data-v="${s.id}" aria-label="Schritt löschen">${ic('x', 17)}</button>` : ''}</div>`).join('')}${sd ? `<form class="zeilef" data-form="schritt" ${id}><input data-f="m.schritt" value="${esc(m.schritt)}" maxlength="140" placeholder="Schritt dazu" aria-label="Schritt dazu"><button class="btn rand2" aria-label="Schritt hinzufügen">${ic('plus', 18)}</button></form>` : ''}` : ''}
 <h3>Wie wichtig ist es?</h3><div class="hzl">${Object.entries(t.herzen).filter(([x]) => +x !== S.ich).map(([x, n]) => `<div>${av(person(+x), 26)}${herzen(n, 18)}</div>`).join('')}<div>${av(ich(), 26)}<span class="herzen wahlh">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-a="herz" ${id} data-v="${i}" aria-label="${i} von 5 Herzen">${ic(i <= (t.herzen[S.ich] || 0) ? 'heart!' : 'heart', 24)}</button>`).join('')}</span></div></div>
-<h3>Verlauf</h3><div class="verl">${(m.verlauf || []).map(v => { const x = person(v.person), z = new Date(v.zeit * 1000), wann = `${esc(frist({ status: 'fertig', fertig: v.zeit }))}, ${z.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`; return v.art === 'kommentar' || v.text && v.art === 'nochmal' ? `<div class="bu ${v.person === S.ich ? 'ich' : ''}">${av(x, 30)}<div><small>${esc(x?.name)}, ${wann}</small>${esc(v.text)}</div></div>` : `<p>${x ? `<b>${esc(x.name)}</b> ${v.art === 'vergeben' ? (v.text ? 'gibt es an ' + esc(v.text) : 'hat es freigegeben für alle') : v.art === 'uebernommen' ? 'hat es von ' + esc(v.text) + ' übernommen' : v.art === 'getauscht' ? 'hat mit ' + esc(v.text) + ' getauscht' : (v.art === 'passt' && v.person === t.wer ? 'hat es erledigt' : VERL[v.art]) || ''}` : v.art === 'ha' ? (v.text ? 'Home Assistant meldet: ' + esc(v.text) : 'Home Assistant hat das Ticket angelegt') : 'Tikko hat das Ticket angelegt'} <small>${wann}</small></p>`; }).join('')}</div>
+<h3>Verlauf</h3><div class="verl">${(m.verlauf || []).map(v => { const x = person(v.person), z = new Date(v.zeit * 1000), wann = `${esc(frist({ status: 'fertig', fertig: v.zeit }))}, ${z.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`; return v.art === 'kommentar' || v.text && (v.art === 'nochmal' || v.art === 'passt') ? `<div class="bu ${v.person === S.ich ? 'ich' : ''}">${av(x, 30)}<div><small>${esc(x?.name)}, ${wann}</small>${esc(v.text)}</div></div>` : `<p>${x ? `<b>${esc(x.name)}</b> ${v.art === 'vergeben' ? (v.text ? 'gibt es an ' + esc(v.text) : 'hat es freigegeben für alle') : v.art === 'uebernommen' ? 'hat es von ' + esc(v.text) + ' übernommen' : v.art === 'getauscht' ? 'hat mit ' + esc(v.text) + ' getauscht' : (v.art === 'passt' && v.person === t.wer ? 'hat es erledigt' : VERL[v.art]) || ''}` : v.art === 'ha' ? (v.text ? 'Home Assistant meldet: ' + esc(v.text) : 'Home Assistant hat das Ticket angelegt') : 'Tikko hat das Ticket angelegt'} <small>${wann}</small></p>`; }).join('')}</div>
 <form class="zeilef" data-form="kommentar" ${id}><input data-f="m.kommentar" value="${esc(m.kommentar)}" maxlength="1000" placeholder="Kommentar schreiben" aria-label="Kommentar"><button class="btn rand2" aria-label="Senden">${ic('send', 18)}</button></form>
 <div class="mehrk">${aend || mein ? `<label class="btn leise">${ic('camera', 17)} ${t.foto ? 'Foto ersetzen' : 'Foto'}<input type="file" accept="image/*" data-foto="${t.id}" hidden></label>` : ''}${aend ? btn('bearbeiten', ic('pencil', 17) + ' Ändern', 'leise', id) : ''}${mein && ['angenommen', 'arbeit'].includes(t.status) && !S.bitten.some(b => b.von === S.ich && b.ticket === t.id) ? btn('bitte', ic('arrows-exchange', 17) + ' Tauschen oder helfen', 'leise', id) : ''}${['angenommen', 'arbeit'].includes(t.status) && (mein || g) ? btn('tun', ic('arrow-back-up', 17) + ' Abgeben', 'leise', `data-tun="abgeben" ${id}`) : ''}${(g || t.von === S.ich && t.status === 'neu') && ticket(t.id) ? btn('loeschen', ic('trash', 17) + ' Löschen', 'leise', id) : ''}</div>` };
   },
@@ -506,7 +510,7 @@ ${feld('Zugangsschlüssel', `<input data-f="f.token" type="password" value="${es
     const f = st === 'angenommen' ? btn('wtun', 'Schon fertig', 'rand2 gross', `data-tun="fertig" data-als="${t.wer}"`) + btn('wtun', 'Ich fang an', 'rot gross', `data-tun="start" data-als="${t.wer}"`) : st === 'arbeit' ? btn('wtun', 'Fertig!', 'rot gross', `data-tun="fertig" data-als="${t.wer}"`) : '';
     return { titel: t.titel, fuss: f, html: `<div class="wtk">${em(t.bild, 96)}<div>${p ? `<p>${av(p, 40)} <b>${esc(p.name)}</b></p>` : ''}<p class="${heiss(t) ? 'heiss' : ''}">${t.eilig === 2 ? ic('flame!', 18) : ic('calendar', 18)} ${t.bis || t.eilig === 2 ? esc(frist(t)) : EILIG[t.eilig]}</p>${t.raum ? `<p>${ic('map-pin', 18)} ${esc(t.raum)}</p>` : ''}</div></div>${t.text ? `<p class="text umbruch">${esc(t.text)}</p>` : ''}
 ${t.schritte.map(s => `<div class="stp"><button type="button" class="hak ${s.ok ? 'on' : ''}" data-a="wtun" data-tun="schritt" data-als="${t.wer || ''}" data-v="${s.id}" data-ok="${s.ok ? '' : 1}" ${t.wer && st !== 'fertig' ? '' : 'disabled'}><i>${s.ok ? ic('check', 15, 3.4) : ''}</i><span>${esc(s.text)}</span></button></div>`).join('')}
-${frag ? `<h3>${frag}</h3><div class="gesichter">${darf.map(x => `<button type="button" data-a="wwer" data-id="${x.id}">${av(x, 76)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}` };
+${st === 'pruefen' ? bonusBox(m, t, p) : ''}${frag ? `<h3>${frag}</h3><div class="gesichter">${darf.map(x => `<button type="button" data-a="wwer" data-id="${x.id}">${av(x, 76)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}` };
   },
   wpin(m) { const p = person(m.als); return { titel: `PIN von ${p.name}`, html: `<div class="pinbox">${av(p, 76)}<div class="pinp">${Array.from({ length: Math.max(4, m.pin.length) }, (_, i) => `<i class="${i < m.pin.length ? 'on' : ''}"></i>`).join('')}</div><p class="fehler" role="alert">${esc(m.fehler || '')}</p><div class="tasten">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'weg', '0', 'ok'].map(x => `<button type="button" data-a="wtaste" data-v="${x}" class="${x === 'ok' ? 'ok' : ''}" aria-label="${x === 'weg' ? 'Löschen' : x === 'ok' ? 'Bestätigen' : x}">${x === 'weg' ? ic('chevron-left', 24) : x === 'ok' ? ic('check', 24, 3) : x}</button>`).join('')}</div></div>` }; },
   wneu(m) { const f = m.f; return { titel: 'Neues Ticket', fuss: btn('wneu-senden', 'Ticket abschicken', 'rot gross breit'), html: `
@@ -567,10 +571,12 @@ async function verkleinern(datei) {
 /* ---------- Feiern ---------- */
 const warte = ms => new Promise(r => setTimeout(r, ms));
 function funken(n, knochen) { return Array.from({ length: n }, (_, i) => { const a = Math.random() * 6.28, r = 120 + Math.random() * 170; return `<span class="fk ${knochen ? '' : 'fu'}" style="--x:${Math.cos(a) * r | 0}px;--y:${Math.sin(a) * r - 60 | 0}px;--r:${Math.random() * 500 - 250 | 0}deg;animation-delay:${.55 + i * .02}s;${knochen ? '' : `background:${FARBEN[i % 8]}`}">${knochen ? em('1f9b4', 40) : ''}</span>`; }).join(''); }
-async function abreissen(x, p, menge) {
-  if (ruhig()) return toast(menge ? `Geschafft! ${mz(menge, 'Knochen', 'Knochen')} für ${p?.name || 'dich'}.` : 'Geschafft!');
+/* Bonus-Zeile der Feier: bon = { n, text, von }; n = Bonus-Knochen, die in menge schon enthalten sind. */
+const bonusZeile = bon => bon?.n ? `<span class="bonz"><b>${mz(bon.n, 'Bonus-Knochen', 'Bonus-Knochen')} dabei</b>${bon.text ? `<i>${bon.von ? esc(bon.von) + ': ' : ''}„${esc(bon.text)}“</i>` : ''}</span>` : '';
+async function abreissen(x, p, menge, bon) {
+  if (ruhig()) return toast(menge ? `Geschafft! ${mz(menge, 'Knochen', 'Knochen')} für ${p?.name || 'dich'}${bon?.n ? `, davon ${bon.n} Bonus` : ''}.` : 'Geschafft!');
   feiert = true;
-  $('#feier').innerHTML = `<div class="fs" data-a="feier-zu"><div class="abr"><div class="abr1">${em(x.bild, 84)}<b>${esc(x.titel)}</b></div><div class="abr2" style="--c:${esc(p?.farbe || '#2CCB93')}">${av(p, 34)}<b>${esc(p?.name || 'Geschafft')}</b></div>${funken(menge ? menge * 2 : 22, !!menge)}</div><div class="abrh">${hund('froh', 190)}<p>${menge ? `${kn('+' + menge, 28)}` : 'Geschafft!'}</p></div></div>`;
+  $('#feier').innerHTML = `<div class="fs" data-a="feier-zu"><div class="abr"><div class="abr1">${em(x.bild, 84)}<b>${esc(x.titel)}</b></div><div class="abr2" style="--c:${esc(p?.farbe || '#2CCB93')}">${av(p, 34)}<b>${esc(p?.name || 'Geschafft')}</b></div>${funken(menge ? menge * 2 : 22, !!menge)}</div><div class="abrh">${hund('froh', 190)}<p>${menge ? `${kn('+' + menge, 28)}` : 'Geschafft!'}${bonusZeile(bon)}</p></div></div>`;
   navigator.vibrate?.([30, 120, 50]);
   for (let i = 0; i < 28 && feiert; i++) await warte(100);
   $('#feier').innerHTML = ''; feiert = false;
@@ -580,8 +586,16 @@ async function neues() {
   const { knochen, trophaeen } = S.neues; if (!knochen.length && !trophaeen.length) return;
   S.neues = { knochen: [], trophaeen: [] }; const p = ich();
   ruf('/api/gesehen', {}).catch(() => { });
-  if (knochen.length === 1) await abreissen({ ...knochen[0], titel: knochen[0].grund }, p, knochen[0].menge);
-  else if (knochen.length) await abreissen({ bild: '1f389', titel: `${knochen.length} Tickets freigegeben` }, p, knochen.reduce((a, k) => a + k.menge, 0));
+  const l = [];
+  for (const k of knochen) {
+    if (!k.bonus_fuer) { l.push({ ...k, bonus: 0 }); continue; }
+    const m = l.find(x => x.ticket === k.bonus_fuer);
+    if (m) { m.bonus = k.menge; m.notiz = k.notiz; m.von = k.von; } else l.push({ ...k, grund: k.grund.replace(/^Bonus: /, ''), menge: 0, bonus: k.menge });
+  }
+  const bon = l.length === 1 ? { n: l[0].bonus, text: l[0].notiz, von: person(l[0].von)?.name } : { n: l.reduce((a, k) => a + k.bonus, 0) };
+  const ges = l.reduce((a, k) => a + k.menge + k.bonus, 0);
+  if (l.length === 1) await abreissen({ ...l[0], titel: l[0].grund }, p, ges, bon);
+  else if (l.length) await abreissen({ bild: '1f389', titel: `${l.length} Tickets freigegeben` }, p, ges, bon);
   for (const k of trophaeen) {
     const t = p.trophaeen.find(x => x.k === k); if (!t) continue;
     feiert = true;
@@ -604,7 +618,7 @@ async function ticketTun(id, tun, mehr = {}) {
   const t = ticket(id), p = person(t?.wer);
   const r = await tu('tun', { id, tun, ...mehr }); if (!r) return false;
   const m = M.at(-1); if (m?.typ === 'ticket' && m.id === id) { if (['loeschen'].includes(tun) || r.abgerissen) zu(); else verlaufLaden(m); }
-  if (r.abgerissen) { const menge = p?.rolle === 'kind' ? t.knochen : 0; await abreissen(t, p, menge); neues(); }
+  if (r.abgerissen) { const kind = p?.rolle === 'kind', b = kind ? mehr.bonus || 0 : 0; await abreissen(t, p, kind ? t.knochen + b : 0, { n: b, text: mehr.warum, von: ich()?.name }); neues(); }
   else if (tun === 'nehmen') toast('Gehört dir. Viel Erfolg!');
   else if (tun === 'fertig') { if (OPT.glas) konfetti(); toast(gross() ? `${person(t.von)?.name || 'Jemand'} schaut noch nach.` : 'Super! Jetzt schaut noch jemand nach.'); }
   else if (tun === 'nochmal') toast('Zurückgegeben.');
@@ -628,7 +642,7 @@ const AKT = {
   wneu: () => auf('wneu', { auto: true, f: { als: null, titel: '', bild: '1f4ac', kat: '', raum: '', eilig: 0 } }),
   async 'wneu-senden'() { const f = oben().f; if (!f.als) return toast('Tippe erst auf dein Gesicht.', true); if (!f.kat) return toast('Bitte auswählen, was los ist.', true); if (await tu('tablet-tun', { als: f.als, tun: 'neu', ticket: f })) { zu(); toast('Ticket ist aufgegeben.'); } },
   wtun(d) { const t = ticket(oben().id); wandTun({ id: t.id, als: +d.als, tun: d.tun, ...(d.tun === 'schritt' ? { schritt: +d.v, ok: !!d.ok } : {}) }); },
-  wwer(d) { const t = ticket(oben().id), p = person(+d.id); if (t.status === 'neu') return wandTun({ id: t.id, als: p.id, tun: 'nehmen' }); if (!p.pin) return wandTun({ id: t.id, als: p.id, tun: 'passt' }); auf('wpin', { als: p.id, pin: '', dann: async pin => { const r = await ruf('/api/tablet-tun', { id: t.id, als: p.id, tun: 'passt', pin }); M = []; await lade(true); zeichneModal(false); if (r.abgerissen) abreissen(t, person(t.wer), person(t.wer)?.rolle === 'kind' ? t.knochen : 0); } }); },
+  wwer(d) { const t = ticket(oben().id), p = person(+d.id); if (t.status === 'neu') return wandTun({ id: t.id, als: p.id, tun: 'nehmen' }); const bd = bonusDaten(), kind = person(t.wer)?.rolle === 'kind', b = kind ? bd.bonus || 0 : 0; if (!p.pin) return wandTun({ id: t.id, als: p.id, tun: 'passt', ...bd }); auf('wpin', { als: p.id, pin: '', dann: async pin => { const r = await ruf('/api/tablet-tun', { id: t.id, als: p.id, tun: 'passt', pin, ...bd }); M = []; await lade(true); zeichneModal(false); if (r.abgerissen) abreissen(t, person(t.wer), kind ? t.knochen + b : 0, { n: b, text: bd.warum, von: p.name }); } }); },
   'wende-wer'(d) { const p = person(+d.id); auf('wpin', { als: p.id, pin: '', dann: async pin => { await ruf('/api/anmelden', { id: p.id, pin }); M = []; await lade(true); } }); },
   async wtaste(d) { const m = oben(); if (d.v !== 'ok') { m.fehler = ''; m.pin = d.v === 'weg' ? m.pin.slice(0, -1) : (m.pin + d.v).slice(0, 8); return neuZ(); } if (beschaeftigt) return; beschaeftigt = true; try { await m.dann(m.pin); } catch (e) { m.pin = ''; m.fehler = e.message; neuZ(); } finally { beschaeftigt = false; } },
   bitte(d) { auf('bitte', { id: +d.id, f: { art: 'helfen', an: null, gegen: null, text: '' } }); },
@@ -645,7 +659,7 @@ const AKT = {
   'hakey-weg': () => frage('Zugang sperren?', 'Home Assistant kann dann keine Tickets mehr anlegen, und das Wandtablet von Strom & Wärme zeigt kein Tikko mehr.', 'Sperren', () => tu('ha-schluessel', { weg: true })),
   'neu-laden': () => lade(true), seite(d) { A.seite = d.s; A.trophaee = null; zeichne(); scrollTo(0, 0); }, filter(d) { A.person = d.v === 'alle' ? null : +d.v; zeichne(); }, regal(d) { A.trophaee = +d.v; zeichne(); },
   neu: () => auf('form', { f: leer(), auto: true }), ticket: d => zeigTicket(+d.id), zu, schleier(d, e, ziel) { if (e.target === ziel && !['form', 'wdh', 'person', 'belohnung', 'ha', 'wneu', 'bitte', 'hakey', 'weinkauf'].includes(oben().typ)) zu(); },
-  tun: d => ticketTun(+d.id, d.tun), ja: async () => { const f = oben().dann; zu(); await f(); },
+  tun: d => ticketTun(+d.id, d.tun, d.tun === 'passt' ? bonusDaten() : {}), bonus(d) { const m = oben(); m.bonus = +d.v === m.bonus ? 0 : +d.v; neuZ(); }, ja: async () => { const f = oben().dann; zu(); await f(); },
   bearbeiten(d) { const t = ticket(+d.id); auf('form', { f: { id: t.id, titel: t.titel, text: t.text, bild: t.bild, kat: t.kat, raum: t.raum, eilig: t.eilig, wer: t.wer, bis: t.bis, knochen: t.knochen, nur_gross: !!t.nur_gross } }); },
   loeschen: d => frage('Ticket löschen?', 'Das Ticket verschwindet samt Schritten, Kommentaren und Foto. Das lässt sich nicht rückgängig machen.', 'Löschen', () => ticketTun(+d.id, 'loeschen')),
   nochmal: d => auf('nochmal', { id: +d.id, text: '' }), async 'nochmal-senden'() { const m = oben(); if (await ticketTun(m.id, 'nochmal', { text: m.text })) { zu(); if (oben()?.typ === 'ticket') verlaufLaden(oben()); } },

@@ -182,3 +182,13 @@ textarea.code{font:500 13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,mono
 .bgw .bg-ruhig{background:#15161c}
 .ruhe *,.ruhe *:before,.ruhe *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.ruhe #saison{display:none}
 @media(max-width:700px){.optik{grid-template-columns:1fr}.bgw{grid-template-columns:repeat(2,1fr)}}
+
+/* Bonus-Knochen (3.4.0) */
+.bonusb{margin:14px 0;padding:14px;border-radius:18px;background:linear-gradient(135deg,#FFF3D6,#FFE2B8);border:2px solid #F5B94A;color:#4A3200}
+.bonusb h3{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:18px}.bonusb h3 small{font-weight:600;font-size:13px;opacity:.7}
+.bonusb p{margin:0 0 10px;font-size:14px}.bonusb .bsum{margin:10px 0 0;font-size:15px}
+.bchips{display:flex;flex-wrap:wrap;gap:8px}.bchips button{min-width:48px;min-height:48px;padding:8px 14px;border-radius:14px;border:2px solid #E8A93A;background:#fff;color:#4A3200;font:800 17px inherit;font-family:inherit;cursor:pointer}
+.bchips button.on{background:#F59E0B;border-color:#B86E00;color:#fff}.bchips button:focus-visible{outline:3px solid #111216;outline-offset:2px}
+.bonusb input{width:100%;margin-top:10px;min-height:46px;padding:8px 12px;border-radius:12px;border:2px solid #E8A93A;background:#fff;color:#111216;font:600 16px inherit;font-family:inherit;box-sizing:border-box}
+.bonz{display:block;margin-top:8px;font:700 20px Saira,sans-serif;color:#FFD27A}.bonz i{display:block;font:italic 600 17px inherit;font-family:inherit;color:#fff;margin-top:3px}
+.bonusb input[data-f]{background:#fff!important;color:#111216!important;border:2px solid #E8A93A!important}.bonusb input[data-f]::placeholder{color:#7A6A4A}

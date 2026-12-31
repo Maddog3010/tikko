@@ -121,7 +121,7 @@ Im Ticket selbst findest du:
 | Kind | **Nehm ich** | Das Ticket ist angenommen. |
 | Kind | **Ich fang an** | Es steht auf „In Arbeit“. |
 | Kind | **Fertig melden** (oder **Schon fertig**) | Es wandert zu „Nachschauen“. Das Kind kann es mit **Doch noch nicht fertig** zurückholen. |
-| Elternteil | **Passt so!** | Das Ticket ist erledigt, das Kind bekommt seine Knochen und eine Nachricht. |
+| Elternteil | **Passt so!** | Das Ticket ist erledigt, das Kind bekommt seine Knochen und eine Nachricht. Wenn das Kind es gemacht hat, steht davor ein Feld für **Bonus-Knochen** (siehe Kapitel 9). |
 | Elternteil | **Noch nicht ganz** | Das Ticket geht zurück auf „In Arbeit“, auf Wunsch mit einem kurzen Hinweis, was fehlt. |
 | Elternteil | **Fertig melden** | Hat ein Elternteil das Ticket selbst aufgegeben, ist es sofort erledigt. Sonst schaut die Person nach, die es aufgegeben hat. |
 | Elternteil | **Wieder öffnen** | Ein erledigtes Ticket ist doch noch offen. |
@@ -175,6 +175,8 @@ Das Besorgen zählt für die Trophäe „Einkaufs-Ass“.
 ![Trophäen und Belohnungen](../bilder/trophaeen.webp)
 
 **Knochen.** Für jedes erledigte Ticket bekommt ein Kind die Knochen, die im Ticket stehen (null bis fünf). Eltern legen das fest, Standard ist ein Knochen. Wer beim Ticket einer anderen Person hilft, bekommt die Hälfte.
+
+**Bonus-Knochen.** War etwas besonders gut, legen die Eltern beim Nachschauen bis zu fünf Knochen obendrauf. Im Ticket steht dazu das Feld **„Bonus-Knochen?“** mit den Knöpfen **keiner**, **+1** bis **+5**. Wer einen Bonus wählt, kann in einem Satz schreiben, warum. Das Kind sieht die Begründung in der Feier und in der Nachricht, und im Knochenkonto steht der Bonus als eigene Zeile („Bonus: Zimmer aufräumen“). Der Bonus gilt nur für das Kind, das das Ticket gemacht hat. Wer hilft, bekommt weiter die Hälfte der normalen Knochen, ohne Bonus. Nachträglich lässt sich kein Bonus vergeben, nur im Moment von **„Passt so!“**. Am Wandtablet gibt es dieselbe Auswahl, bevor man das Gesicht und die PIN wählt.
 
 **Belohnungen.** Auf der Seite **Trophäen** (für Kinder: **Belohnungen**) steht, was man kaufen kann, zum Beispiel „Eine Stunde Tablet“ für 5 Knochen. So geht es:
 

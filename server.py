@@ -8,8 +8,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from nachrichten import HaFehler, Post, dienste, minuten, ruht
 
-VERSION = "3.3.0"
-NEU = ["Neue Glas-Optik: Karten wie aus Milchglas, farbige 3D-Symbole und runde Knöpfe. Unter Einstellungen, Darstellung wählst du pro Gerät zwischen Klassisch und Glas, dazu Hell oder Dunkel und vier Hintergründe.",
+VERSION = "3.4.0"
+NEU = ["Bonus-Knochen: Wenn Mama oder Papa ein Ticket freigeben, können sie bis zu 5 Bonus-Knochen obendrauf legen, wenn etwas besonders gut war. Mit einem Satz, warum. Das Kind sieht es in der Feier, und es steht als eigene Zeile im Knochenkonto.",
+       "Neue Glas-Optik: Karten wie aus Milchglas, farbige 3D-Symbole und runde Knöpfe. Unter Einstellungen, Darstellung wählst du pro Gerät zwischen Klassisch und Glas, dazu Hell oder Dunkel und vier Hintergründe.",
        "Der Symbolkatalog hat jetzt 416 Symbole in 12 Bereichen, mit Suche, Zuletzt benutzt und Vorschlägen passend zum Titel. Bereits vergebene Symbole bleiben, wie sie sind.",
        "Jede Karte hat einen feinen Rand in der Farbe der Person, und wer diese Woche etwas geschafft hat, bekommt einen Ring ums Gesicht.",
        "Sparmodus ohne Unschärfe für ältere Tablets (er schaltet sich bei schwachen Geräten selbst ein) und ein Schalter für weniger Bewegung.",
@@ -65,7 +66,8 @@ CREATE INDEX IF NOT EXISTS t_status ON ticket(status);
 CREATE INDEX IF NOT EXISTS s_ticket ON schritt(ticket);
 CREATE INDEX IF NOT EXISTS v_ticket ON verlauf(ticket);
 """
-SPALTEN = [("person", "dienst", "TEXT DEFAULT ''"), ("person", "ruhe_von", "TEXT DEFAULT ''"), ("person", "ruhe_bis", "TEXT DEFAULT ''"), ("ticket", "quelle", "TEXT")]
+BONUS_MAX = 5
+SPALTEN = [("person", "dienst", "TEXT DEFAULT ''"), ("person", "ruhe_von", "TEXT DEFAULT ''"), ("person", "ruhe_bis", "TEXT DEFAULT ''"), ("ticket", "quelle", "TEXT"), ("ticket", "bonus", "INTEGER DEFAULT 0"), ("ticket", "bonus_text", "TEXT DEFAULT ''"), ("konto", "bonus_fuer", "INTEGER"), ("konto", "notiz", "TEXT DEFAULT ''"), ("konto", "von", "INTEGER")]
 PACKLISTE = ["Müll rausbringen", "Kühlschrank leeren", "Heizung herunterstellen", "Fenster und Türen schließen", "Stecker ziehen", "Blumen versorgen"]
 WANDTABLET = {"id": 0, "rolle": "tablet", "name": "Wandtablet"}
 GESEHEN_BELOHNUNGEN = [("30 Minuten zocken", "1f3ae", 12), ("Länger aufbleiben", "1f319", 15), ("Filmabend aussuchen", "1f37f", 20), ("Übernachtungsbesuch", "26fa", 35)]
@@ -391,7 +393,7 @@ class Tikko:
             raise Fehler("Das geht am Wandtablet nicht.", 403)
         if tun in ("passt", "nochmal") and not (p["pin"] and self.pin_ok(p, d.get("pin")) or not p["pin"] and p["rolle"] == "kind"):
             raise Fehler("Die PIN stimmt nicht.", 403)
-        return self.handeln(p, {k: d[k] for k in ("id", "tun", "schritt", "ok", "text") if k in d})
+        return self.handeln(p, {k: d[k] for k in ("id", "tun", "schritt", "ok", "text", "bonus", "warum") if k in d})
 
     def tablets_weg(self, ich, d):
         self.nur_gross(ich)
@@ -639,9 +641,18 @@ class Tikko:
         elif tun == "passt":
             if st != "pruefen" or not self.darf_pruefen(ich, t):
                 raise Fehler("Dieses Ticket kannst du nicht freigeben.", 403)
-            self.abschliessen(t, ich)
             kind = self.wert("SELECT rolle FROM person WHERE id=?", t["wer"]) == "kind"
-            self.melde(t["wer"], "Gut gemacht!", f"{t['titel']} ist abgehakt." + (f" Du bekommst {t['knochen']} Knochen." if kind and t["knochen"] else ""), t["id"])
+            bonus, warum = (zahl(d, "bonus", 0, BONUS_MAX, 0), wort(d, "warum", 200)) if kind else (0, "")
+            if not bonus:
+                warum = ""
+            self.abschliessen(t, ich, bonus, warum)
+            if kind and (t["knochen"] or bonus):
+                k = f" Du bekommst {t['knochen'] + bonus} Knochen" + (f", davon {bonus} Bonus." if bonus else ".")
+                if warum:
+                    k += f" {ich['name']}: „{warum}“"
+            else:
+                k = ""
+            self.melde(t["wer"], "Gut gemacht!", f"{t['titel']} ist abgehakt." + k, t["id"])
             erg["abgerissen"] = True
         elif tun == "nochmal":
             if st != "pruefen" or not self.darf_pruefen(ich, t):
@@ -689,14 +700,19 @@ class Tikko:
         self.db.execute("DELETE FROM ticket WHERE id=?", (t["id"],))
         self.foto_weg(t["foto"])
 
-    def abschliessen(self, t, ich):
+    def abschliessen(self, t, ich, bonus=0, warum=""):
         n = jetzt()
         self.db.execute("UPDATE ticket SET status='fertig', fertig=?, geaendert=? WHERE id=?", (n, n, t["id"]))
         self.db.execute("UPDATE schritt SET ok=1 WHERE ticket=?", (t["id"],))
-        self.notiz(t["id"], ich["id"], "passt")
         p = self.eins("SELECT * FROM person WHERE id=?", t["wer"])
+        bonus = bonus if p and p["rolle"] == "kind" else 0
+        self.notiz(t["id"], ich["id"], "passt", (f"Bonus: {bonus}" + (f". {warum}" if warum else "")) if bonus else "")
+        if bonus:
+            self.db.execute("UPDATE ticket SET bonus=?, bonus_text=? WHERE id=?", (bonus, warum, t["id"]))
         if p and p["rolle"] == "kind" and t["knochen"]:
             self.db.execute("INSERT OR IGNORE INTO konto(person,menge,grund,bild,ticket,zeit) VALUES(?,?,?,?,?,?)", (p["id"], t["knochen"], t["titel"], t["bild"], t["id"], n))
+        if bonus and not self.wert("SELECT COUNT(*) FROM konto WHERE bonus_fuer=?", t["id"]):
+            self.db.execute("INSERT INTO konto(person,menge,grund,bild,zeit,bonus_fuer,notiz,von) VALUES(?,?,?,?,?,?,?,?)", (p["id"], bonus, "Bonus: " + t["titel"], t["bild"], n, t["id"], warum, ich["id"]))
         if p:
             self.trophaeen_pruefen(p)
         for h in self.alle("SELECT h.person FROM helfer h JOIN person x ON x.id=h.person WHERE h.ticket=? AND h.bezahlt=0", t["id"]):
@@ -1327,7 +1343,7 @@ class Tikko:
         self_aus.update(saison=self.einst("saison", True), einkauf=self.einkauf_stand(), bitten=self.bitten_fuer(ich) if ich["id"] else [], rat=self.rat_stand())
         self_aus.update(personen=leute, tickets=ts, ziel=z, wdh=wd, belohnungen=self.alle("SELECT * FROM belohnung ORDER BY preis, id"),
                         einloesungen=self.alle("SELECT * FROM einloesung WHERE (status='offen' OR zeit>=?) AND (?='eltern' OR person=?) ORDER BY id DESC", ab, ich["rolle"], ich["id"]),
-                        neues={"knochen": self.alle("SELECT menge,grund,bild FROM konto WHERE person=? AND gesehen=0 AND menge>0 ORDER BY id", ich["id"]),
+                        neues={"knochen": self.alle("SELECT menge,grund,bild,ticket,bonus_fuer,notiz,von FROM konto WHERE person=? AND gesehen=0 AND menge>0 ORDER BY id", ich["id"]),
                                "trophaeen": [r["schluessel"] for r in self.alle("SELECT schluessel FROM trophaee WHERE person=? AND gesehen=0", ich["id"])]})
         return self_aus
 
